@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repaginate — 하나의 문서, 여러 표현</title>
+<meta name="description" content="문서를 붙여넣으면 하나의 구조로 정리해 A4 조판 PDF·웹 문서·마인드맵·MD/JSON으로 내보내는 조판 허브. 개발 중.">
+<style>
+  :root{
+    --ink:#14140f;
+    --ink-soft:#5a5850;
+    --paper:#fbfaf6;
+    --rule:#dcd8cc;
+    --accent:#8a2f18;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,sans-serif;
+    line-height:1.75;
+    font-size:17px;
+    letter-spacing:-0.01em;
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:0 24px 96px}
+  header{padding:72px 0 40px;border-bottom:2px solid var(--ink)}
+  .wordmark{
+    font-size:13px;
+    letter-spacing:.34em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+  }
+  h1{
+    margin:28px 0 0;
+    font-family:"Iowan Old Style","Palatino Linotype",Georgia,"바른바탕",serif;
+    font-size:clamp(38px,7vw,60px);
+    line-height:1.16;
+    font-weight:600;
+    letter-spacing:-0.025em;
+  }
+  h1 em{font-style:italic;color:var(--accent)}
+  .lede{margin:22px 0 0;font-size:18px;color:var(--ink-soft);max-width:34em}
+  section{padding:44px 0;border-bottom:1px solid var(--rule)}
+  h2{
+    margin:0 0 18px;
+    font-size:14px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    font-weight:600;
+  }
+  p{margin:0 0 16px}
+  p:last-child{margin-bottom:0}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+  .pair div p{margin:0}
+  .good{color:var(--ink)}
+  .bad{color:var(--ink-soft)}
+  .bad s{text-decoration-color:var(--accent);text-decoration-thickness:2px}
+  table{width:100%;border-collapse:collapse;font-size:15.5px}
+  th,td{padding:12px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+  th{font-weight:600;color:var(--ink-soft);font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+  td:first-child{white-space:nowrap;color:var(--ink-soft)}
+  .flow{
+    display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+    font-size:15px;padding:20px 0 4px;
+  }
+  .flow b{font-weight:600}
+  .flow span{color:var(--ink-soft)}
+  .flow .core{border-bottom:2px solid var(--accent);padding-bottom:2px}
+  ol.steps{margin:0;padding-left:1.2em}
+  ol.steps li{margin-bottom:10px}
+  .status{
+    background:#f2efe6;
+    border-left:3px solid var(--accent);
+    padding:20px 22px;
+    font-size:16px;
+  }
+  footer{padding:36px 0 0;color:var(--ink-soft);font-size:14px}
+  a{color:inherit;text-underline-offset:3px}
+  @media (max-width:620px){
+    .pair{grid-template-columns:1fr;gap:18px}
+    header{padding:52px 0 32px}
+    body{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="wordmark">Repaginate</div>
+    <h1>하나의 문서,<br>여러 개의 <em>표현</em>.</h1>
+    <p class="lede">문서를 붙여넣으면 하나의 구조로 정리하고, 그 구조 하나로 A4 조판 PDF·웹 문서·마인드맵·MD/JSON을 꺼냅니다.</p>
+  </header>
+
+  <section>
+    <h2>왜 만드는가</h2>
+    <div class="pair">
+      <div>
+        <p class="bad">쓰기 쉬운 도구는 A4에서 무너집니다. 표가 마우스를 따라 흔들리고, 페이지 경계에서 잘리고, PDF로 뽑는 순간이 제일 못생깁니다.</p>
+      </div>
+      <div>
+        <p class="bad">인쇄가 강한 도구는 배우기 어렵습니다. 코드를 알아야 하고, 눈으로 고칠 수 없고, 웹이 아닙니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>무엇을 하는가</h2>
+    <div class="flow">
+      <span>붙여넣기</span>
+      <span>→</span>
+      <b>하나의 구조</b>
+      <span>→</span>
+      <b>A4 PDF · 웹 문서 · 마인드맵 · MD/JSON</b>
+    </div>
+    <p style="margin-top:24px">노션 복붙, 마크다운, HTML. 형식이 달라도 들어오는 문은 여러 개, 안쪽 구조는 하나입니다. 그래서 같은 문서에서 인쇄용 PDF도, 링크로 여는 웹 문서도, 접었다 펴는 트리도 나옵니다.</p>
+  </section>
+
+  <section>
+    <h2>어떻게</h2>
+    <table>
+      <tr><th>층</th><th>내용</th></tr>
+      <tr><td>입구</td><td>포맷별 임포터 — MD · HTML(노션) · TXT부터, DOCX · HWPX · EPUB · PDF 순서로</td></tr>
+      <tr><td>코어</td><td>통합 구조 하나. 문서·컨테이너·표가 같은 문법 위에 놓입니다</td></tr>
+      <tr><td>조판</td><td>화면 미리보기와 최종 PDF가 같은 조판 엔진에서 나옵니다. “화면과 PDF가 다르다”가 구조적으로 사라집니다</td></tr>
+      <tr><td>출구</td><td>A4 조판 PDF · 읽기 전용 웹 뷰어 · 마인드맵/트리 · JSON·MD</td></tr>
+    </table>
+    <p style="margin-top:22px">편집은 검증된 DOM에서, 조판은 검증된 엔진에서. 둘을 한 화면에 섞지 않는 것이 이 제품의 설계 원칙입니다. 로그인 없이 브라우저에서 열고 파일 하나로 저장하며, 서버 저장은 사용자가 동기화를 원할 때만 생깁니다.</p>
+  </section>
+
+  <section>
+    <h2>지금 어디까지</h2>
+    <div class="status">
+      <p><b>개발 중 — Phase 1.</b> 기획과 스펙은 동결됐고, 2026년 12월 18일부터 웹 버전 1개를 만듭니다. 범위는 <b>MD·HTML 붙여넣기 → A4 조판 PDF + 읽기 전용 웹 뷰어</b>까지입니다.</p>
+    </div>
+    <ol class="steps" style="margin-top:22px">
+      <li><b>Phase 1</b> — 웹. MD/HTML 임포터, 표 조작 단축키, 박스 2단계, A4 PDF와 웹 뷰어.</li>
+      <li><b>Phase 2</b> — DOCX·HWPX·EPUB·PDF 임포터, 웹 퍼블리시, 마인드맵·트리 뷰, 데스크탑 앱.</li>
+      <li><b>Phase 3</b> — 정밀 변환과 팀 워크스페이스.</li>
+    </ol>
+  </section>
+
+  <section style="border-bottom:none">
+    <h2>한 줄로</h2>
+    <p>문서를 다시 조판하는 일은, 지금까지 문서를 다시 쓰는 일이었습니다. Repaginate는 다시 쓰지 않고 다시 배치합니다.</p>
+  </section>
+
+  <footer>
+    Repaginate · in development · 2026
+  </footer>
+
+</div>
+</body>
+</html>
