@@ -1,0 +1,20 @@
+{
+  "name": "repaginate",
+  "version": "0.0.0-scaffold",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "bench": "vite --open /bench/run.html?n=30&cases=G01,G05,G11"
+  },
+  "dependencies": {
+    "@myriaddreamin/typst.ts": "0.7.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^3.2.7"
+  }
+}

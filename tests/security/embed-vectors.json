@@ -1,0 +1,29 @@
+{
+  "version": "0.1-skeleton",
+  "source": "R&D-C3 v2 (52번), 45번 C2 v2",
+  "xss_csp": [
+    { "id": "X01", "class": "script-tag", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X02", "class": "img-onerror", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X03", "class": "svg-onload", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X04", "class": "javascript-href", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X05", "class": "iframe-srcdoc", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X06", "class": "style-url-exfil", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X07", "class": "meta-refresh", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X08", "class": "form-action", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X09", "class": "mxss-namespace", "input_html": "TBD", "expect": { "script_exec": 0, "network_req": 0 } },
+    { "id": "X10", "class": "typst-raw-injection", "input_text": "TBD", "expect": { "compile_error_safe": true, "file_read": 0 } }
+  ],
+  "golden": [
+    { "id": "G01", "preset": "2col", "source": "TBD" },
+    { "id": "G02", "preset": "2col", "source": "TBD" },
+    { "id": "G03", "preset": "outline", "source": "TBD" },
+    { "id": "G04", "preset": "outline", "source": "TBD" },
+    { "id": "G05", "preset": "report", "source": "TBD" },
+    { "id": "G06", "preset": "report", "source": "TBD" },
+    { "id": "G07", "preset": "2col", "source": "TBD" },
+    { "id": "G08", "preset": "outline", "source": "TBD" },
+    { "id": "G09", "preset": "report", "source": "TBD" },
+    { "id": "G10", "preset": "2col", "source": "TBD" },
+    { "id": "G11", "preset": "roundtrip-hwpx", "source": "TBD", "expect": { "roundtrip_diff": 0 } }
+  ]
+}

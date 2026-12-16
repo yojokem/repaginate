@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Repaginate — Day 1 bench</title>
+    <style>
+      body { font: 13px/1.5 system-ui, sans-serif; margin: 24px; }
+      pre { white-space: pre-wrap; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <h1>Day 1 bench</h1>
+    <p>콘솔의 <code>BENCH_RESULT {...}</code> 한 줄을 그대로 복사해 기록한다.</p>
+    <pre id="log">running…</pre>
+    <script type="module">
+      // 벤치 결과를 화면에도 남긴다(콘솔을 못 볼 때 대비).
+      const write = console.log.bind(console);
+      const el = document.getElementById('log');
+      el.textContent = '';
+      console.log = (...args) => {
+        write(...args);
+        el.textContent += args.join(' ') + '\n';
+      };
+    </script>
+    <script type="module" src="./bench.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+Repaginate — Third-Party Software & Font Notices
+
+1. RepaginateSansKR (subset derivative of Pretendard v1.3.9)
+   - Upstream: Pretendard (https://github.com/orioncactus/pretendard)
+   - License: SIL Open Font License 1.1 (OFL-1.1)
+   - Modification Notice: Subsetted for Korean/Latin/official document glyphs and renamed to
+     "RepaginateSansKR" in compliance with the Reserved Font Name (RFN) clause. Original
+     copyright and license records (nameID 0, 13, 14) are preserved inside the font binary.
+   - Distribution Note: The subset font files are not bundled in paid distribution packages.
+
+2. New Computer Modern Math
+   - Upstream: Antonis Tsolomitis / CTAN newcomputermodern (https://ctan.org/pkg/newcomputermodern)
+   - License: GUST Font License (GFL) — free for commercial use and redistribution with attribution.
+
+3. Typst & @myriaddreamin/typst.ts
+   - Upstream: https://github.com/typst/typst, https://github.com/myriad-dreamin/typst.ts
+   - License: Apache License 2.0 (Apache-2.0)
+
+(The remaining front-end dependencies (MIT / Apache-2.0 etc.) in package.json are appended here
+by the build-time notices script before release.)

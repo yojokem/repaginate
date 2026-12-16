@@ -1,0 +1,55 @@
+# 배치 위치: 이 파일을 `.github/workflows/font-verify.yml` 로 옮기면 CI 게이트로 활성화된다.
+# 지금은 scripts/ 아래에 두었다. Pickle의 GitHub App 토큰에 `workflows` 권한이 없어
+# `.github/workflows/` 경로로는 푸시가 거부되기 때문이다(2026-12-16).
+# 권한을 주거나 저장소 웹 UI에서 파일을 옮기면 그대로 동작한다(내용 수정 불필요).
+name: font-verify
+
+# 68-클로드 §4-1: verify-subset.py만 실행한다. 배포·시크릿 없음.
+# 폰트 바이너리는 저장소에 커밋하지 않고, 공개 릴리스(Pretendard v1.3.9)에서 받아
+# 빌드한 뒤 검증한다. 시크릿·토큰·배포 단계는 두지 않는다.
+on:
+  push:
+    branches: ["main", "prep/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fonttools
+        run: pip install "fonttools[woff]" brotli
+
+      - name: Fetch Pretendard v1.3.9 static TTFs (public release)
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/Pretendard-1.3.9.zip \
+            https://github.com/orioncactus/pretendard/releases/download/v1.3.9/Pretendard-1.3.9.zip
+          mkdir -p vendor
+          python - <<'PY'
+          import zipfile
+          base = 'public/static/alternative/'
+          with zipfile.ZipFile('/tmp/Pretendard-1.3.9.zip') as z:
+              for weight in ('Regular', 'Bold'):
+                  z.extract(base + f'Pretendard-{weight}.ttf', 'vendor/pretendard-1.3.9')
+          PY
+
+      - name: Build subset (RFN rename)
+        run: |
+          python scripts/fonts/build-subset.py \
+            --src-dir vendor/pretendard-1.3.9/public/static/alternative \
+            --out-dir public/fonts
+
+      - name: Verify subset
+        run: |
+          python scripts/fonts/verify-subset.py \
+            public/fonts/RepaginateSansKR-Regular.ttf \
+            public/fonts/RepaginateSansKR-Bold.ttf
