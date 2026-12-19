@@ -23,7 +23,7 @@ const FENCE_LINE = /^\s*```/;
 /**
  * 2단계(블록/마크다운 단위) 붙여넣기 정규화 — 17-2 #281 이식분.
  *
- * 1단계 `normalizePaste`(한글 구간 NFC·U+2500→U+2014·NBSP/공문서 기호 보존)를 그대로 통과시킨 뒤
+ * 1단계 `normalizePaste`(한글 구간 NFC·U+2500→U+2014·NBSP/공문서 기호 보존)도 펜스 밖 줄에만 적용한 뒤
  * 노션·구글독스·한글·ChatGPT 복붙에서 섞여 들어오는 블록 오염만 정리한다.
  *   - CRLF/CR → LF
  *   - ZWSP(U+200B)·BOM(U+FEFF) 제거
@@ -34,29 +34,29 @@ const FENCE_LINE = /^\s*```/;
  *
  * #281 초안의 `\u00A0 → ' '` 치환은 넣지 않는다: CB4-a ②안·기존 테스트·embed-vectors N04가
  * NBSP 보존을 요구하므로 그대로 두면 회귀가 된다.
- * 코드 펜스(```) 내부는 원문 보존이 우선이므로 줄 단위 변환을 건너뛴다(#270-3 정합).
+ * 코드 펜스(```) 내부는 원문 보존이 우선이므로 1단계 normalizePaste(102-클로드B N2)와
+ * 줄 단위 변환 모두 건너뛴다(#270-3 정합).
  * 100-클로드B F9: 제로폭/BOM 제거·3줄 이상 개행 축약·trim도 펜스 밖에만 적용한다.
  */
 export function normalizePasteMarkdown(s: string): string {
-  const charNormalized = normalizePaste(s);
-  const lines = charNormalized.replace(/\r\n?/g, '\n').split('\n');
+  const rawLines = s.replace(/\r\n?/g, '\n').split('\n');
 
   type LineItem = { text: string; fenced: boolean };
   const items: LineItem[] = [];
   let inFence = false;
 
-  for (const line of lines) {
-    if (FENCE_LINE.test(line)) {
+  for (const rawLine of rawLines) {
+    if (FENCE_LINE.test(rawLine)) {
       inFence = !inFence;
-      items.push({ text: line, fenced: true });
+      items.push({ text: rawLine, fenced: true });
       continue;
     }
     if (inFence) {
-      items.push({ text: line, fenced: true }); // 펜스 코드 내부 원문 보존 — 펜스 안에는 아무 정규화도 적용하지 않는다
+      items.push({ text: rawLine, fenced: true }); // 펜스 코드 내부 원문 보존 — 1·2단계 정규화를 모두 건너뛴다
       continue;
     }
 
-    const cleaned = line.replace(ZERO_WIDTH, '');
+    const cleaned = normalizePaste(rawLine).replace(ZERO_WIDTH, '');
     const leading = cleaned.match(/^[ \t]*/)?.[0] ?? '';
     const expandedIndent = leading.replace(/\t/g, '  ');
     const body = cleaned

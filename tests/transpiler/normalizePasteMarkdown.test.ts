@@ -48,4 +48,12 @@ describe('normalizePasteMarkdown (#281 이식분)', () => {
     const mixed = '  제목\u200B\n\n\n\n```\n코드\u200B\n\n\n\n끝  \n```\n본문\u200B  ';
     expect(normalizePasteMarkdown(mixed)).toBe('제목\n\n```\n코드\u200B\n\n\n\n끝  \n```\n본문');
   });
+
+  it('N2. 1단계 normalizePaste(U+2500→U+2014·한글 NFC)도 펜스 내부에는 적용되지 않는다', () => {
+    const fenced = '```\n├── foo\n' + '한글'.normalize('NFD') + '\n```';
+    expect(normalizePasteMarkdown(fenced)).toBe(fenced);
+
+    const mixed = '밖─' + '한글'.normalize('NFD') + '\n```\n안─\n```';
+    expect(normalizePasteMarkdown(mixed)).toBe('밖—한글\n```\n안─\n```');
+  });
 });

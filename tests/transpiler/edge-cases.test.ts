@@ -117,3 +117,37 @@ describe('100-클로드B §2-1~§2-2 M1 반례 QA: F1~F5', () => {
     expect(markdownToTypst('참고 // 이후')).toBe('참고 \\/\\/ 이후');
   });
 });
+
+describe('102-클로드B N1·F8: 중첩 강조·강조 안 링크 자리표시자 복원', () => {
+  it('N1-a. 강조(**) 안 링크의 안쪽 자리표시자까지 복원한다', () => {
+    expect(markdownToTypst('**[링크](https://example.com)**')).toBe(
+      '#strong[#link("https://example.com")[링크]]',
+    );
+  });
+
+  it('N1-b. 기울임(*) 안 굵게(**)의 안쪽 자리표시자까지 복원한다', () => {
+    expect(markdownToTypst('*기울임 **굵게** 끝*')).toBe('#emph[기울임 #strong[굵게] 끝]');
+  });
+
+  it('N1-c. 중첩 등으로 결과에 NUL 자리표시자(TOK n)가 남지 않는다', () => {
+    const out = markdownToTypst('**[링크](https://example.com)** 그리고 *기울임 **굵게** 끝*');
+    expect(out).not.toContain('\u0000');
+    expect(out).not.toContain('TOK');
+  });
+});
+
+describe('102-클로드B N2: 1단계 normalizePaste 펜스 내부 미적용', () => {
+  it('N2-a. 코드 펜스 안 트리 그림 U+2500(─)은 U+2014(—)로 바뀌지 않는다', () => {
+    const fenced = '```\n├── foo\n└── bar\n```';
+    expect(markdownToTypst(fenced)).toBe(fenced);
+    expect(markdownToTypst(fenced)).not.toContain('\u2014');
+    expect(markdownToTypst('a─b')).toBe('a—b'); // 펜스 밖은 기존대로 치환
+  });
+
+  it('N2-b. 코드 펜스 안 NFD 한글은 NFC로 합쳐지지 않고 원문 보존된다', () => {
+    const nfd = '한글'.normalize('NFD');
+    const fenced = '```\n' + nfd + '\n```';
+    expect(markdownToTypst(fenced)).toBe(fenced);
+    expect(markdownToTypst(nfd)).toBe('한글'); // 펜스 밖은 기존대로 NFC
+  });
+});

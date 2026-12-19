@@ -11,6 +11,23 @@ function escapeTypstText(s: string): string {
   return s.replace(/([\\#$@<>_*\[\]`~])/g, '\\$1').replace(/\/\//g, '\\/\\/');
 }
 
+const TOKEN_ANY_RE = /\u0000TOK\d+\u0000/;
+const TOKEN_GLOBAL_RE = /\u0000TOK(\d+)\u0000/g;
+const MAX_RESTORE_DEPTH = 16; // N1: 중첩 강조·강조 안 링크 펼침 상한(무한 루프 방지 가드)
+
+// 102-클로드B N1·F8: 바깥 토큰 안에 갇힌 안쪽 자리표시자(\u0000TOK n\u0000)를 다단으로 복원한다.
+// 단일 replace 1회로는 `**[링크](url)**` → `#strong[\u0000TOK0\u0000]` 안쪽 토큰이 남아 NUL이 출력에 새므로
+// 더 이상 펼칠 토큰이 없을 때까지 반복한다(펼침 불가 시 break, 상한 도달 시 잔여 자리표시자 제거).
+function restoreTokens(s: string, tokens: string[]): string {
+  let out = s;
+  for (let depth = 0; depth < MAX_RESTORE_DEPTH && TOKEN_ANY_RE.test(out); depth++) {
+    const next = out.replace(TOKEN_GLOBAL_RE, (_, idx: string) => tokens[Number(idx)] ?? '');
+    if (next === out) break; // 자리표시자가 더 펼쳐지지 않으면 종료
+    out = next;
+  }
+  return out.replace(TOKEN_GLOBAL_RE, ''); // 미복원 잔여 자리표시자는 NUL 누출 방지를 위해 제거
+}
+
 function formatInline(raw: string): string {
   // 1) 인라인 코드(`...`)를 먼저 분리해 내부 문자 무이스케이프 보존 (#270-3)
   const parts = raw.split(/(`[^`]+`)/g);
@@ -40,7 +57,7 @@ function formatInline(raw: string): string {
         return `\u0000TOK${tokens.length - 1}\u0000`;
       });
       out = escapeTypstText(out);
-      return out.replace(/\u0000TOK(\d+)\u0000/g, (_, idx: string) => tokens[Number(idx)]);
+      return restoreTokens(out, tokens); // N1: 다단 복원(단일 패스로는 중첩 토큰이 남는다)
     })
     .join('');
 }
@@ -62,14 +79,15 @@ function emitTable(lines: string[]): string {
 }
 
 export function markdownToTypst(rawInput: string): string {
-  // 1단계: 문자 단위 정규화 (한글 구간 NFC · U+2500→U+2014 · NBSP 보존) (#243 CB4-a ②안)
-  const charNormalized = normalizePaste(rawInput);
-  const byteLen = new TextEncoder().encode(charNormalized).byteLength;
+  // 84-클로드B C1: 바이트 상한은 펜스 구분 없이 전체 입력 기준으로 계산한다(기존 유지).
+  // 1단계 normalizePaste(한글 구간 NFC · U+2500→U+2014 · NBSP 보존)는 아래 2단계에서
+  // 코드 펜스 밖 줄에만 적용된다(102-클로드B N2: 펜스 안 원문 보존).
+  const byteLen = new TextEncoder().encode(normalizePaste(rawInput)).byteLength;
   if (byteLen > MAX_INPUT_BYTES) {
     throw new Error('INPUT_TOO_LARGE'); // #267 ERROR_CATALOG 직결 (65,537 B 차단)
   }
-  // 2단계: 블록/마크다운 단위 정규화 (#281 이식분)
-  const normalized = normalizePasteMarkdown(charNormalized);
+  // 1·2단계 정규화 — normalizePasteMarkdown이 펜스 밖만 1단계 normalizePaste 포함해 처리한다.
+  const normalized = normalizePasteMarkdown(rawInput);
   const lines = normalized.split('\n');
   const out: string[] = [];
   let inFence = false;
