@@ -6,3 +6,16 @@ public/fonts/*.ttf
 public/fonts/*.woff2
 *.tsbuildinfo
 .DS_Store
+
+# Secrets & Local Env (절대 커밋 금지) — 17-2 #232 블루프린트 · #295 3계층 인계 규약
+.dev.vars
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Heavy Raw Assets & Build Artifacts
+.wrangler/
+fonts-raw/
+downloads/

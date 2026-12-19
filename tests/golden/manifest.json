@@ -1,0 +1,404 @@
+{
+  "schema": "repaginate-golden-manifest/v1",
+  "date": "2026-12-18",
+  "rubric_version": "v2.1",
+  "rubric_version_note": "v2.1(2026-12-17 83-피클 A4 확정): G11 input_spec을 '약 15,000자 / 10쪽'에서 '10쪽 우선, 한글 27,276음절'로 정정 — C2 v2의 10쪽 레이아웃·혼합 노드 밀도 조건을 충족하기 위한 변경이며 v4.2-patch1에는 영향 없다. (84-클로드B C3)",
+  "baseline": {
+    "rubric_C2": "52-클로드B §2 (C2 v2) — 54-피클 3단계 총괄 PASS",
+    "spec": "v4.2-patch1 §2.4 (Unified AST v1 · 왕복 무손실 허용 5종 · 절대 금지 5종)",
+    "normalization": "71-피클 확정 CB4-a ②안 — 73-클로드B normalizePaste.ts"
+  },
+  "allowed_diff_5": [
+    "① CRLF→LF · 연속 공백 정규화",
+    "② 빈 문단 트림",
+    "③ JSON 속성 키 사전순 정렬",
+    "④ 미지정 표 열 폭 균등 배분",
+    "⑤ Enter 분할로 생긴 블록의 신규 id 발급"
+  ],
+  "forbidden_5": [
+    "① 본문 문자 1자 손실",
+    "② 셀 병합(colspan/rowspan) 소실",
+    "③ 체크박스 상태 반전",
+    "④ codeEmbed.code 바이트 변경",
+    "⑤ unknown 노드 삭제"
+  ],
+  "verdict_procedure": [
+    "1) 구조 판정: 입력→AST→(편집기 상태 왕복 또는 .rpage 패킹·복원)→AST′. diff(AST,AST′) 항목을 허용 5종 목록과 대조. 목록 밖 diff ≥1 → FAIL.",
+    "2) 금지 5종 판정: 문자 수, 병합 속성 수, checked 수, codeEmbed.code 해시, unknown 수 5개 값을 전후 비교. 하나라도 다르면 FAIL.",
+    "3) 행별 추가 조건: G05 헤더 반복, G06 3단계 차단, G07 PDF 제어문자, G08 ZIP 구성, G11 개명·A/B 등 표의 Pass 조건 열 중 1·2단계 밖 항목 확인. 증거를 Gate 기록에 첨부."
+  ],
+  "preset_note": "68-클로드 §4-3 임시값을 문서 성격에 맞춰 교정: 2단=G07·G11, 개조식=G02, 리포트=나머지(G01·G03·G04·G05·G06·G08·G09·G10).",
+  "files": "tests/golden/G01.typ … G11.typ (자립형 · 외부 파일 참조 없음)",
+  "golden": [
+    {
+      "id": "G01",
+      "title": "제목·문단",
+      "preset": "report",
+      "input_spec": "Notion HTML 붙여넣기: H1 1·H2 3·H3 6, 문단 20개, 한글 3,000자",
+      "expect_ast": "heading level 1/2/3 = 1/3/6, paragraph 20",
+      "pass_condition": "왕복 후 heading 수·level 배열 일치, 허용①(공백 정규화) 적용 후 본문 문자 수 diff 0 (입력은 NFC 정규화 후 비교 · 52-클로드B C2 v2)",
+      "fail_example": "H3가 paragraph로 강등(금지①에 준함)",
+      "typst_expect": {
+        "pages_min": 1,
+        "h1": 1,
+        "h2": 3,
+        "h3": 6,
+        "paragraphs": 20,
+        "hangul_approx": 3000
+      },
+      "measured": {
+        "pages": 3,
+        "hangul": 2941,
+        "paragraphs": 20,
+        "compile_ms_wasm": 100.5,
+        "pdf_bytes": 45144,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G01.typ"
+    },
+    {
+      "id": "G02",
+      "title": "개조식 리스트",
+      "preset": "outline",
+      "input_spec": "MD: 3단 중첩 리스트 30항목, 체크박스 8개(체크 3·미체크 5)",
+      "expect_ast": "list depth ≤3, taskItem checked 3/5",
+      "pass_condition": "깊이 배열 일치 AND checked=true 정확히 3개",
+      "fail_example": "체크 상태 반전 1건(금지③)",
+      "typst_expect": {
+        "list_items": 30,
+        "max_depth": 3,
+        "checked": 3,
+        "unchecked": 5
+      },
+      "measured": {
+        "list_items": 30,
+        "max_depth": 3,
+        "checked": 3,
+        "unchecked": 5,
+        "pages": 1,
+        "compile_ms_wasm": 34.1,
+        "pdf_bytes": 38519,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G02.typ"
+    },
+    {
+      "id": "G03",
+      "title": "병합 표",
+      "preset": "report",
+      "input_spec": "HTML 표 6×5, colspan 2건·rowspan 2건, 열 폭 지정",
+      "expect_ast": "cell 중 colspan>1 2개, rowspan>1 2개, colWidth 5값",
+      "pass_condition": "병합 속성 4건 모두 존재 AND 열 폭 5값 일치",
+      "fail_example": "rowspan 소실(금지②)",
+      "typst_expect": {
+        "rows": 6,
+        "cols": 5,
+        "colspan": 2,
+        "rowspan": 2,
+        "col_widths_mm": [
+          20,
+          32,
+          44,
+          16,
+          22
+        ]
+      },
+      "measured": {
+        "rows": 6,
+        "cols": 5,
+        "colspan": 2,
+        "rowspan": 2,
+        "col_widths_mm": [
+          20,
+          32,
+          44,
+          16,
+          22
+        ],
+        "pages": 1,
+        "compile_ms_wasm": 15.6,
+        "pdf_bytes": 28723,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G03.typ"
+    },
+    {
+      "id": "G04",
+      "title": "열 폭 미지정 표",
+      "preset": "report",
+      "input_spec": "MD 표 4×3, 폭 없음",
+      "expect_ast": "colWidth 없음 → 균등 배분 허용",
+      "pass_condition": "diff가 허용④(균등 배분)만이면 Pass",
+      "fail_example": "행·열 수 변화",
+      "typst_expect": {
+        "rows": 4,
+        "cols": 3,
+        "columns": "(1fr, 1fr, 1fr)"
+      },
+      "measured": {
+        "rows": 4,
+        "cols": 3,
+        "pages": 1,
+        "compile_ms_wasm": 4.5,
+        "pdf_bytes": 21187,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G04.typ"
+    },
+    {
+      "id": "G05",
+      "title": "다중 페이지 표",
+      "preset": "report",
+      "input_spec": "3열 × 60행, 헤더 행 1",
+      "expect_ast": "table header row 1",
+      "pass_condition": "AST 행 수 61 일치 AND PDF 2쪽 이상 모든 쪽 첫 행 = 헤더(제목 줄 반복)",
+      "fail_example": "2쪽부터 헤더 미반복",
+      "typst_expect": {
+        "data_rows": 60,
+        "header_rows": 1,
+        "total_rows": 61,
+        "pages_min": 2,
+        "header_repeats_every_page": true
+      },
+      "measured": {
+        "rows": 61,
+        "pages": 2,
+        "header_repeats_every_page": true,
+        "compile_ms_wasm": 38.9,
+        "pdf_bytes": 67201,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G05.typ"
+    },
+    {
+      "id": "G06",
+      "title": "컨테이너 2단계",
+      "preset": "report",
+      "input_spec": "바깥 컨테이너 1(2단) 안에 안쪽 컨테이너 1, 3단계 시도 1건",
+      "expect_ast": "container depth 최대 2",
+      "pass_condition": "depth=2 보존 AND 3단계 시도는 차단·리포트 1건",
+      "fail_example": "3단계 생성 허용 또는 2단계 평탄화",
+      "typst_expect": {
+        "container_max_depth": 2,
+        "outer_containers": 1,
+        "inner_containers": 1,
+        "blocked_depth3": 1
+      },
+      "measured": {
+        "container_max_depth": 2,
+        "outer_containers": 1,
+        "inner_containers": 1,
+        "blocked_depth3": 1,
+        "pages": 1,
+        "compile_ms_wasm": 8.2,
+        "pdf_bytes": 26680,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G06.typ"
+    },
+    {
+      "id": "G07",
+      "title": "codeEmbed",
+      "preset": "2col",
+      "input_spec": "codeEmbed 2개: (a) 60KB JS (b) U+202E·U+2066 포함 코드, allowViewerExec=false",
+      "expect_ast": "id·lang·code·allowViewerExec:false",
+      "pass_condition": "code 바이트 SHA-256 왕복 동일(금지④) AND PDF 경로 출력에서 U+202A~202E·U+2066~2069 0건(C8)",
+      "fail_example": "code 바이트 1자 변경",
+      "typst_expect": {
+        "code_blocks": 2,
+        "code_a_bytes": 61440,
+        "code_a_sha256": "f1a64e0d4394c84949d2a10b92648bb30e64bb74441f6aa178ffaa20970a007a",
+        "code_b_sha256": "5e1438e94ebe0fce5e57fd82c101b60427f06b7464f85f3cea588e3e3f8a65d8",
+        "pdf_bidi_chars": 0,
+        "allowViewerExec": false
+      },
+      "measured": {
+        "pages": 10,
+        "bidi": 0,
+        "code_a_bytes": 61440,
+        "compile_ms_wasm": 2140.4,
+        "pdf_bytes": 726990,
+        "checks_pass": true
+      },
+      "note": "C4(84-클로드B) — #229·#261 2단 프리셋 정렬: #set columns(gutter: 7mm)·cjk-latin-spacing: auto 명시 후 2026-12-20 재컴파일(10쪽 유지, PDF 726,990 B·code A 61,440 B 불변).",
+      "typst_file": "tests/golden/G07.typ"
+    },
+    {
+      "id": "G08",
+      "title": "이미지 자산",
+      "preset": "report",
+      "input_spec": "PNG 2장, 그중 1장을 본문 2곳에서 참조",
+      "expect_ast": "assets/ 파일 2개(sha256 이름), 참조 3개",
+      "pass_condition": "payload ZIP = manifest.json + ast.json + assets 2개(B2) AND 참조 3개 해시 일치",
+      "fail_example": "동일 이미지가 assets 2개로 중복 저장",
+      "typst_expect": {
+        "assets": 2,
+        "references": 3,
+        "sha256_names": true
+      },
+      "measured": {
+        "assets": [
+          {
+            "name": "0f184c604f35530f89d9efb961231b33a8f00bc48b1bf0079cb6dfc4ed378ac2.png",
+            "bytes": 88,
+            "sha256": "0f184c604f35530f89d9efb961231b33a8f00bc48b1bf0079cb6dfc4ed378ac2",
+            "refs": 2
+          },
+          {
+            "name": "676edb605db7f5fc86b7c44d29ddcf885461f6eb370bcb83c69a92bb3e7e44df.png",
+            "bytes": 79,
+            "sha256": "676edb605db7f5fc86b7c44d29ddcf885461f6eb370bcb83c69a92bb3e7e44df",
+            "refs": 1
+          }
+        ],
+        "references": 3,
+        "pages": 1,
+        "compile_ms_wasm": 15.8,
+        "pdf_bytes": 17731,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G08.typ"
+    },
+    {
+      "id": "G09",
+      "title": "unknown 노드",
+      "preset": "report",
+      "input_spec": "AST에 에디터가 모르는 블록 1개(type x-future) 주입",
+      "expect_ast": "unknown 노드 1, 원형 데이터 보존",
+      "pass_condition": "편집기 왕복 후 unknown 1개 존재 AND 원형 JSON deep-equal",
+      "fail_example": "unknown 삭제(금지⑤)",
+      "typst_expect": {
+        "unknown_count": 1,
+        "unknown_json": "{\"type\": \"x-future\", \"id\": \"u-01\", \"payload\": {\"label\": \"미래 확장\", \"version\": 2}}",
+        "fallback": "raw code block + 원형 JSON"
+      },
+      "measured": {
+        "unknown_count": 1,
+        "pages": 1,
+        "compile_ms_wasm": 6.9,
+        "pdf_bytes": 29477,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G09.typ"
+    },
+    {
+      "id": "G10",
+      "title": "정규화 허용",
+      "preset": "report",
+      "input_spec": "CRLF 줄바꿈, 연속 공백, 빈 문단 5개, 키 순서 뒤섞인 JSON",
+      "expect_ast": "—",
+      "pass_condition": "diff가 허용①(CRLF→LF·공백)·②(빈 문단 트림)·③(키 정렬)만이면 Pass",
+      "fail_example": "그 외 diff 1건이라도 있음",
+      "typst_expect": {
+        "sorted_keys": [
+          "align",
+          "gap",
+          "title",
+          "version"
+        ],
+        "empty_paragraphs_trimmed": true
+      },
+      "measured": {
+        "sorted_keys": [
+          "align",
+          "gap",
+          "title",
+          "version"
+        ],
+        "pages": 1,
+        "compile_ms_wasm": 3.1,
+        "pdf_bytes": 31193,
+        "checks_pass": true
+      },
+      "typst_file": "tests/golden/G10.typ"
+    },
+    {
+      "id": "G11",
+      "title": "실문서 10p 혼합",
+      "preset": "2col",
+      "input_spec": "한글 2단 + 표 2(병합 1) + 리스트 + 이미지 1 + codeEmbed 1 — 루브릭 v2.1: 45번 '약 15,000자 / 10쪽'을 10쪽 우선으로 확정(실측 한글 27,276음절, 15,000자만으로는 약 5.5쪽)",
+      "expect_ast": "위 노드 혼합",
+      "pass_condition": "(1) 왕복 deep-equal(허용 5종 외 diff 0) (2) .rpage→.pdf 개명 후 뷰어 3종 열림(B4) (3) 로컬 직독 A = R2 공유 B 렌더 4기준 일치(B7·43-피클 §14-2(c))",
+      "fail_example": "A/B 간 텍스트 노드 문자열 1건 불일치",
+      "typst_expect": {
+        "pages": 10,
+        "page_columns": 2,
+        "tables": 2,
+        "merged_tables": 1,
+        "list_items": 10,
+        "images": 1,
+        "code_embeds": 1,
+        "hangul_min": 15000
+      },
+      "measured": {
+        "pages": 10,
+        "hangul_syllables": 27276,
+        "paragraphs": 186,
+        "compile_ms_wasm": 88.7,
+        "pdf_bytes": 157025,
+        "checks_pass": true
+      },
+      "note": "루브릭 v2.1 — 45번 입력 스펙 '약 15,000자 / 10쪽' 중 10쪽을 우선해 문단을 늘렸다(한글 27,276음절 = 약 3.9만 문자, 2단 9pt). 15,000자만으로는 실측 약 5.5쪽이라 10쪽 기준에 못 미친다. C4(84-클로드B) — #set columns(gutter: 7mm)·cjk-latin-spacing: auto 명시 후 2026-12-20 재컴파일(10쪽 유지, PDF 157,025 B).",
+      "ab_compare_4_criteria": [
+        "① 노드 수·계층",
+        "② 텍스트 노드 문자열",
+        "③ 표 셀 병합·열 폭",
+        "④ 클래스 목록"
+      ],
+      "typst_file": "tests/golden/G11.typ"
+    }
+  ],
+  "preset_audit": {
+    "source": "17-2 #229 프리셋 3종 파라미터 표 + #261 통합 프리앰블(COMMON_PREAMBLE·TYPST_PRESETS)",
+    "checked": "2026-12-20",
+    "result": "11/11 일치",
+    "params": {
+      "2col": {
+        "margin": {
+          "top": "14mm",
+          "bottom": "14mm",
+          "x": "12mm"
+        },
+        "columns": 2,
+        "gutter": "7mm",
+        "size": "9pt",
+        "leading": "0.65em",
+        "justify": false
+      },
+      "outline": {
+        "margin": {
+          "top": "16mm",
+          "bottom": "16mm",
+          "x": "16mm"
+        },
+        "columns": 1,
+        "gutter": null,
+        "size": "10pt",
+        "leading": "0.72em",
+        "justify": false
+      },
+      "report": {
+        "margin": {
+          "top": "22mm",
+          "bottom": "22mm",
+          "x": "20mm"
+        },
+        "columns": 1,
+        "gutter": null,
+        "size": "10.5pt",
+        "leading": "0.8em",
+        "justify": true
+      }
+    },
+    "common": [
+      "lang: ko",
+      "region: KR",
+      "font: RepaginateSansKR",
+      "cjk-latin-spacing: auto",
+      "number-width: tabular",
+      "#show heading: set block(sticky: true)",
+      "#set document(author: (), date: none)"
+    ],
+    "changes": "C4 해소(86-피클 §4 미명시분): 전 11종 #set text에 cjk-latin-spacing: auto, 2단(G07·G11)에 #set columns(gutter: 7mm) 추가 후 재컴파일(11/11 컴파일 · 103/103 PASS · G11 10쪽 유지). 폰트명 RepaginateSansKR은 12-17 원본부터 일치. #261의 RepaginateMono 코드블록 폰트는 서브셋 미생성으로 미적용(후속)."
+  }
+}
