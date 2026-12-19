@@ -8,6 +8,7 @@ import {
 class FakeWorker {
   static instances: FakeWorker[] = [];
   listeners = new Set<(ev: MessageEvent) => void>();
+  errorListeners = new Set<(ev: Event) => void>();
   posted: Array<{ type: string; jobId: number; typstSource: string }> = [];
   terminated = false;
   url: URL;
@@ -18,11 +19,13 @@ class FakeWorker {
     this.opts = opts;
     FakeWorker.instances.push(this);
   }
-  addEventListener(type: string, fn: (ev: MessageEvent) => void) {
-    if (type === 'message') this.listeners.add(fn);
+  addEventListener(type: string, fn: (ev: never) => void) {
+    if (type === 'message') this.listeners.add(fn as (ev: MessageEvent) => void);
+    if (type === 'error') this.errorListeners.add(fn as (ev: Event) => void);
   }
-  removeEventListener(type: string, fn: (ev: MessageEvent) => void) {
-    if (type === 'message') this.listeners.delete(fn);
+  removeEventListener(type: string, fn: (ev: never) => void) {
+    if (type === 'message') this.listeners.delete(fn as (ev: MessageEvent) => void);
+    if (type === 'error') this.errorListeners.delete(fn as (ev: Event) => void);
   }
   postMessage(msg: { type: string; jobId: number; typstSource: string }) {
     this.posted.push(msg);
@@ -32,6 +35,9 @@ class FakeWorker {
   }
   emit(data: unknown) {
     for (const fn of [...this.listeners]) fn({ data } as MessageEvent);
+  }
+  emitError() {
+    for (const fn of [...this.errorListeners]) fn({} as Event);
   }
 }
 
@@ -119,5 +125,49 @@ describe('TypstWorkerClient (#298)', () => {
     const pdf = new Uint8Array([9]);
     w2.emit({ jobId: msg2.jobId, ok: true, pdf, elapsedMs: 1 });
     await expect(pNext).resolves.toEqual({ pdf, elapsedMs: 1 });
+  });
+
+  it('F10. 워커 error 이벤트(wasm·폰트 로드 실패)는 8초를 기다리지 않고 즉시 ASSET_LOAD_FAILED로 거절한다', async () => {
+    const client = new TypstWorkerClient();
+    const p = client.compile('= 제목');
+    const w = FakeWorker.instances[0];
+    const pAssert = expect(p).rejects.toThrow('ASSET_LOAD_FAILED');
+    w.emitError();
+    await pAssert;
+    expect(w.terminated).toBe(true);
+
+    // 깨진 워커는 폐기되고 다음 컴파일은 새 워커에서 시작한다
+    const p2 = client.compile('= 다음');
+    expect(FakeWorker.instances).toHaveLength(2);
+    const w2 = FakeWorker.instances[1];
+    expect(w2.posted[0].jobId).toBe(2);
+    const pdf = new Uint8Array([5]);
+    w2.emit({ jobId: 2, ok: true, pdf, elapsedMs: 1 });
+    await expect(p2).resolves.toEqual({ pdf, elapsedMs: 1 });
+  });
+
+  it('F10. 이전 작업 타이머는 워커 인스턴스를 식별해 새 워커를 종료하지 않는다', async () => {
+    const client = new TypstWorkerClient();
+    const p1 = client.compile('= 이전 작업');
+    const w1 = FakeWorker.instances[0];
+    const p1Assert = expect(p1).rejects.toThrow('COMPILE_TIMEOUT');
+    await vi.advanceTimersByTimeAsync(4_000);
+
+    // 워커 교체(reset 등) 뒤 새 compile이 새 워커에서 시작된 상황
+    client.reset();
+    const p2 = client.compile('= 새 작업');
+    expect(FakeWorker.instances).toHaveLength(2);
+    const w2 = FakeWorker.instances[1];
+    expect(w2.posted[0].jobId).toBe(2);
+
+    // 이전 작업 타이머(총 8,000 ms) 만료 시점 — 새 워커를 죽이지 않아야 한다
+    await vi.advanceTimersByTimeAsync(4_000);
+    await p1Assert;
+    expect(w1.terminated).toBe(true);
+    expect(w2.terminated).toBe(false);
+
+    const pdf = new Uint8Array([7]);
+    w2.emit({ jobId: 2, ok: true, pdf, elapsedMs: 5 });
+    await expect(p2).resolves.toEqual({ pdf, elapsedMs: 5 });
   });
 });

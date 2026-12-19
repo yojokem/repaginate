@@ -9,6 +9,14 @@ export interface CompileResult {
   elapsedMs: number;
 }
 
+interface WorkerResponse {
+  jobId: number;
+  ok: boolean;
+  pdf?: Uint8Array;
+  elapsedMs?: number;
+  error?: string;
+}
+
 export class TypstWorkerClient {
   private worker: Worker | null = null;
   private jobId = 0;
@@ -33,16 +41,20 @@ export class TypstWorkerClient {
     const id = ++this.jobId;
 
     return new Promise<CompileResult>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.reset(); // 행(hang) 워커 즉시 강제 종료 후 자동 재생성 준비
-        reject(new Error('COMPILE_TIMEOUT'));
-      }, WATCHDOG_MS);
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const cleanup = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        worker.removeEventListener('message', onMessage);
+        worker.removeEventListener('error', onError);
+      };
 
       const onMessage = (ev: MessageEvent) => {
-        const msg = ev.data as { jobId: number; ok: boolean; pdf?: Uint8Array; elapsedMs?: number; error?: string };
-        if (msg.jobId !== id) return;
-        clearTimeout(timer);
-        worker.removeEventListener('message', onMessage);
+        const msg = ev.data as WorkerResponse;
+        if (msg.jobId !== id || settled) return;
+        settled = true;
+        cleanup();
         if (msg.ok && msg.pdf) {
           this.compileCount++;
           resolve({ pdf: msg.pdf, elapsedMs: msg.elapsedMs ?? 0 });
@@ -51,7 +63,26 @@ export class TypstWorkerClient {
         }
       };
 
+      // 100-클로드B F10: 워커 error(wasm·폰트 로드 실패)는 8초를 기다리지 않고 즉시 ASSET_LOAD_FAILED로 거절
+      const onError = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (this.worker === worker) this.reset(); // 깨진 워커는 폐기 — 다음 compile에서 자동 재생성
+        reject(new Error('ASSET_LOAD_FAILED'));
+      };
+
+      // 100-클로드B F10: job별 워커 인스턴스를 식별 — 이전 작업 타이머가 새 워커를 종료하지 않는다
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (this.worker === worker) this.reset(); // 행(hang) 워커 즉시 강제 종료 후 자동 재생성 준비
+        reject(new Error('COMPILE_TIMEOUT'));
+      }, WATCHDOG_MS);
+
       worker.addEventListener('message', onMessage);
+      worker.addEventListener('error', onError);
       worker.postMessage({ type: 'COMPILE', jobId: id, typstSource });
     });
   }

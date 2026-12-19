@@ -40,4 +40,12 @@ describe('normalizePasteMarkdown (#281 이식분)', () => {
     expect(once).toBe('한글 —');
     expect(normalizePasteMarkdown(once)).toBe(once);
   });
+
+  it('F9. 펜스 내부에는 ZWSP/BOM 제거·3줄+ 개행 축약·trim을 적용하지 않고 펜스 밖만 정규화한다', () => {
+    const fenced = '```\nA\u200B\n\n\n\nB  \n```';
+    expect(normalizePasteMarkdown(fenced)).toBe(fenced);
+
+    const mixed = '  제목\u200B\n\n\n\n```\n코드\u200B\n\n\n\n끝  \n```\n본문\u200B  ';
+    expect(normalizePasteMarkdown(mixed)).toBe('제목\n\n```\n코드\u200B\n\n\n\n끝  \n```\n본문');
+  });
 });

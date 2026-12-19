@@ -24,41 +24,52 @@ export async function saveDraft(preset: PresetId, markdown: string): Promise<'OK
   if (new TextEncoder().encode(markdown).byteLength > MAX_DRAFT_BYTES) {
     return 'STORAGE_QUOTA_EXCEEDED';
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put({ preset, markdown, updatedAt: Date.now() } satisfies LocalDraft, DRAFT_KEY);
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      // 100-클로드B F11: IndexedDB 용량 초과는 보통 transaction abort로 온다 — onabort까지 받아야
+      // onerror 없이도 영영 대기하지 않고 STORAGE_QUOTA_EXCEEDED 폴백으로 빠진다.
+      tx.onabort = () => reject(tx.error ?? new Error('TX_ABORTED'));
+      tx.objectStore(STORE_NAME).put({ preset, markdown, updatedAt: Date.now() } satisfies LocalDraft, DRAFT_KEY);
     });
-    db.close();
     return 'OK';
   } catch {
     return 'STORAGE_QUOTA_EXCEEDED'; // 시크릿 모드·용량 초과 시 앱 중단 없이 #267 토스트로 폴백
+  } finally {
+    db?.close(); // 실패 시에도 연결을 닫아 deleteDatabase가 blocked 되지 않게 한다
   }
 }
 
 export async function loadDraft(): Promise<LocalDraft | null> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openDb();
+    db = await openDb();
     const res = await new Promise<LocalDraft | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
+      const tx = db!.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(DRAFT_KEY);
       req.onsuccess = () => resolve((req.result as LocalDraft | undefined) ?? null);
       req.onerror = () => reject(req.error);
     });
-    db.close();
     return res;
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
 export async function wipeAllLocalData(): Promise<void> {
   try { localStorage.clear(); } catch { /* ignore */ }
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(DB_NAME);
-    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error ?? new Error('DELETE_FAILED'));
+    // 100-클로드B F11: 다른 탭·열린 연결이 남아 있으면 실제로 지워지기 전에 onblocked가 먼저 온다.
+    // 삭제 완료로 오인하지 않도록 onblocked에서는 완료 처리하지 않고 DELETE_BLOCKED로 거절한다.
+    req.onblocked = () => reject(new Error('DELETE_BLOCKED'));
   });
 }

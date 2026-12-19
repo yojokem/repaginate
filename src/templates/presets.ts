@@ -1,7 +1,7 @@
 import type { PresetId } from '../lib/rpage-io';
 
 // #289 v0.1 3종 핵심 프리셋 프리앰블 + #296 정합 2건
-//  ① 번들 폰트명: RepaginateSansKR / RepaginateMono (.ttf, public/assets/fonts/) 단일화
+//  ① 번들 폰트명: RepaginateSansKR / RepaginateMono (.ttf, public/fonts/) 단일화
 //  ② 2단(2col) 단 간격: #set columns(gutter: 7mm) 확정 (#229 기준선 · 86-피클 C4)
 export const PRESET_FONTS = {
   sans: 'RepaginateSansKR',

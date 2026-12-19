@@ -6,7 +6,9 @@ export const MAX_INPUT_BYTES = 65_536;
 const SAFE_URL_RE = /^(https?:\/\/|mailto:)/i;
 
 function escapeTypstText(s: string): string {
-  return s.replace(/([\\#$@<>_*])/g, '\\$1');
+  // 100-클로드B F1~F5: 짝 없는 대괄호(F1)·홑 백틱(F2)·물결표(F7)와 줄 주석 `//`(F5)까지 이스케이프.
+  // 인라인 코드는 formatInline에서 먼저 분리하므로 여기 도달한 백틱은 모두 짝 없는 백틱이다.
+  return s.replace(/([\\#$@<>_*\[\]`~])/g, '\\$1').replace(/\/\//g, '\\/\\/');
 }
 
 function formatInline(raw: string): string {
@@ -17,10 +19,11 @@ function formatInline(raw: string): string {
       if (i % 2 === 1) return seg; // 인라인 코드 원문 유지
       // 2) 링크 [label](url) 스킴 화이트리스트 검증 (#270-6)
       let out = seg.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
-        const cleanUrl = url.trim();
+        // 100-클로드B F4: URL 안의 백슬래시는 Typst 문자열 종료 따옴표를 이스케이프해 컴파일이 깨지므로 %5C로 인코딩
+        const cleanUrl = url.trim().replace(/\\/g, '%5C').replace(/"/g, '%22');
         const safeLabel = escapeTypstText(label);
         if (!SAFE_URL_RE.test(cleanUrl)) return safeLabel;
-        return `#link("${cleanUrl.replace(/"/g, '%22')}")[${safeLabel}]`;
+        return `#link("${cleanUrl}")[${safeLabel}]`;
       });
       // 3) CJK+괄호 경계 안전 #strong[] / #emph[] 변환 (#270-2)
       const tokens: string[] = [];
@@ -121,6 +124,9 @@ export function markdownToTypst(rawInput: string): string {
       continue;
     }
     out.push(line.trim() === '' ? '' : formatInline(line));
+  }
+  if (inFence) {
+    out.push('```'); // 100-클로드B F3: 닫히지 않은 코드 펜스는 출력 끝에서 자동으로 닫는다
   }
   return out.join('\n');
 }

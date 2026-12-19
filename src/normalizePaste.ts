@@ -35,28 +35,69 @@ const FENCE_LINE = /^\s*```/;
  * #281 초안의 `\u00A0 → ' '` 치환은 넣지 않는다: CB4-a ②안·기존 테스트·embed-vectors N04가
  * NBSP 보존을 요구하므로 그대로 두면 회귀가 된다.
  * 코드 펜스(```) 내부는 원문 보존이 우선이므로 줄 단위 변환을 건너뛴다(#270-3 정합).
+ * 100-클로드B F9: 제로폭/BOM 제거·3줄 이상 개행 축약·trim도 펜스 밖에만 적용한다.
  */
 export function normalizePasteMarkdown(s: string): string {
   const charNormalized = normalizePaste(s);
-  const lines = charNormalized.replace(/\r\n?/g, '\n').replace(ZERO_WIDTH, '').split('\n');
+  const lines = charNormalized.replace(/\r\n?/g, '\n').split('\n');
 
+  type LineItem = { text: string; fenced: boolean };
+  const items: LineItem[] = [];
   let inFence = false;
-  const normalizedLines = lines.map((line) => {
+
+  for (const line of lines) {
     if (FENCE_LINE.test(line)) {
       inFence = !inFence;
-      return line;
+      items.push({ text: line, fenced: true });
+      continue;
     }
-    if (inFence) return line; // 펜스 코드 내부 원문 보존
+    if (inFence) {
+      items.push({ text: line, fenced: true }); // 펜스 코드 내부 원문 보존 — 펜스 안에는 아무 정규화도 적용하지 않는다
+      continue;
+    }
 
-    const leading = line.match(/^[ \t]*/)?.[0] ?? '';
+    const cleaned = line.replace(ZERO_WIDTH, '');
+    const leading = cleaned.match(/^[ \t]*/)?.[0] ?? '';
     const expandedIndent = leading.replace(/\t/g, '  ');
-    const body = line
+    const body = cleaned
       .slice(leading.length)
       .replace(/^[☐□]\s+/, '- [ ] ')
       .replace(/^[☑✓✔]\s+/, '- [x] ')
       .replace(/^[•◦▪‣∙]\s+/, '- ');
-    return expandedIndent + body;
-  });
+    items.push({ text: expandedIndent + body, fenced: false });
+  }
 
-  return normalizedLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // 펜스 밖의 3줄 이상 연속 빈 줄(\n{3,})만 2줄(\n\n)로 축약
+  const collapsed: LineItem[] = [];
+  let blankRun = 0;
+  for (const item of items) {
+    if (!item.fenced && item.text.trim() === '') {
+      blankRun++;
+      if (blankRun === 1) collapsed.push(item);
+      continue;
+    }
+    blankRun = 0;
+    collapsed.push(item);
+  }
+
+  // 앞뒤 공백 제거 — 펜스 밖 경계에만 적용
+  while (collapsed.length > 0 && !collapsed[0].fenced && collapsed[0].text.trim() === '') {
+    collapsed.shift();
+  }
+  if (collapsed.length > 0 && !collapsed[0].fenced) {
+    collapsed[0].text = collapsed[0].text.replace(/^\s+/, '');
+  }
+  while (
+    collapsed.length > 0 &&
+    !collapsed[collapsed.length - 1].fenced &&
+    collapsed[collapsed.length - 1].text.trim() === ''
+  ) {
+    collapsed.pop();
+  }
+  if (collapsed.length > 0 && !collapsed[collapsed.length - 1].fenced) {
+    const last = collapsed[collapsed.length - 1];
+    last.text = last.text.replace(/\s+$/, '');
+  }
+
+  return collapsed.map((item) => item.text).join('\n');
 }

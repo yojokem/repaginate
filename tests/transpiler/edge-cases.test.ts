@@ -76,3 +76,44 @@ describe('84-클로드B C1: 64 KiB input boundary (65,536 B / 65,537 B)', () => 
     expect(() => markdownToTypst(input)).toThrow('INPUT_TOO_LARGE');
   });
 });
+
+describe('100-클로드B §2-4: 한글 64 KiB 경계 (3바이트 음절)', () => {
+  it('한글 21,845자(65,535 B)는 통과한다', () => {
+    const input = '가'.repeat(21_845);
+    expect(new TextEncoder().encode(input).byteLength).toBe(65_535);
+    expect(() => markdownToTypst(input)).not.toThrow();
+    expect(markdownToTypst(input)).toBe(input);
+  });
+
+  it('한글 21,846자(65,538 B)는 INPUT_TOO_LARGE로 차단한다', () => {
+    const input = '가'.repeat(21_846);
+    expect(new TextEncoder().encode(input).byteLength).toBe(65_538);
+    expect(() => markdownToTypst(input)).toThrow('INPUT_TOO_LARGE');
+  });
+});
+
+describe('100-클로드B §2-1~§2-2 M1 반례 QA: F1~F5', () => {
+  it('F1. 짝 없는 ] · [ 를 이스케이프한다 (본문·표 셀 포함)', () => {
+    expect(markdownToTypst('본문 결과] 끝')).toBe('본문 결과\\] 끝');
+    expect(markdownToTypst('여는 [ 괄호')).toBe('여는 \\[ 괄호');
+    const table = markdownToTypst('| 결과] | B |\n|---|---|\n| 1 | 2 |');
+    expect(table).toContain('[#strong[결과\\]]]');
+  });
+
+  it('F2. 짝 있는 인라인 코드는 보존하고 홑 백틱만 이스케이프한다', () => {
+    expect(markdownToTypst('it`s 테스트')).toBe('it\\`s 테스트');
+    expect(markdownToTypst('`$29 #raw`')).toBe('`$29 #raw`');
+  });
+
+  it('F3. 닫히지 않은 ``` 펜스는 출력 끝에서 자동으로 닫는다', () => {
+    expect(markdownToTypst('```\nconst a = $1;')).toBe('```\nconst a = $1;\n```');
+  });
+
+  it('F4. 링크 URL 안의 백슬래시를 %5C로 인코딩한다', () => {
+    expect(markdownToTypst('[링크](https://example.com/a\\)')).toBe('#link("https://example.com/a%5C")[링크]');
+  });
+
+  it('F5. // 줄 주석을 이스케이프해 본문이 사라지지 않는다', () => {
+    expect(markdownToTypst('참고 // 이후')).toBe('참고 \\/\\/ 이후');
+  });
+});
