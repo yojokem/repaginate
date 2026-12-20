@@ -15,9 +15,10 @@ export function normalizePaste(s: string): string {
 }
 
 // P1 백로그(12/18 이후 결정, 63-피클 §1-4): U+2501·U+2502, ㈜(U+3231), ≒(U+2252),
-// ⑴(U+2474), ㉮(U+326E)는 Pretendard 원본에 없어 두부가 된다 → 확장 치환표로 처리 예정.
+// ⑴(U+2474), ㉮(U+326E)는 서브셋 원본 폰트에 없어 두부가 된다 → 확장 치환표로 처리 예정.
 
-const ZERO_WIDTH = /[\u200B\uFEFF]/g;
+// 104-클로드B N10: U+0000(NUL)도 제거해 입력 내 \u0000TOK0\u0000 자리표시자 오인 복원을 차단한다.
+const ZERO_WIDTH = /[\u0000\u200B\uFEFF]/g;
 const FENCE_LINE = /^\s*```/;
 
 /**

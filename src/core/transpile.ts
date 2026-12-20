@@ -141,7 +141,13 @@ export function markdownToTypst(rawInput: string): string {
       out.push(`${ordered[1]}+ ${formatInline(ordered[2])}`);
       continue;
     }
-    out.push(line.trim() === '' ? '' : formatInline(line));
+    // 104-클로드B N5: 일반 평문 줄 첫 글자 = / + 가 Typst 제목·목록 마커로 오인되지 않게 이스케이프
+    if (line.trim() === '') {
+      out.push('');
+    } else {
+      const marker = line.match(/^(\s*)([=+])(.*)$/);
+      out.push(marker ? `${marker[1]}\\${marker[2]}${formatInline(marker[3])}` : formatInline(line));
+    }
   }
   if (inFence) {
     out.push('```'); // 100-클로드B F3: 닫히지 않은 코드 펜스는 출력 끝에서 자동으로 닫는다

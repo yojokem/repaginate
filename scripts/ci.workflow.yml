@@ -1,0 +1,28 @@
+# 배치 위치: 이 파일을 `.github/workflows/ci.yml` 로 옮기면 CI로 활성화된다.
+# 지금은 scripts/ 아래에 두었다. Pickle의 GitHub App 토큰에 `workflows` 권한이 없어
+# `.github/workflows/` 경로로는 푸시가 거부되기 때문이다(2026-12-20 · scripts/fonts/font-verify.workflow.yml 과 같은 사유).
+# 권한을 주거나 저장소 웹 UI에서 파일을 옮기면 그대로 동작한다(내용 수정 불필요).
+name: Repaginate CI
+
+on:
+  push:
+    branches: [main, 'prep/*', 'feat/*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Asset contract gate (fonts / #289 legacy preset values)
+        run: npm run check:contract
+      - run: npx vitest run
+      - name: Build & verify Pages 25 MiB / 0 raw .wasm gate
+        run: npm run build

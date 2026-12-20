@@ -21,18 +21,24 @@ const OPTIONAL_FONTS = ['/fonts/RepaginateMono-Regular.ttf'] as const; // #261 �
 let compilerPromise: Promise<TypstCompiler> | null = null;
 
 async function fetchWasmBytes(): Promise<ArrayBuffer> {
+  // 104-클로드B N8: 헤더 비의존 매직 바이트 판별 — Edge/브라우저 캐시로 content-encoding 헤더와
+  // 실제 바이트가 어긋나도 SYNTAX_PARSE_ERROR 오분류 없이 원시 WASM/gzip을 구분한다.
   const res = await fetch(WASM_BIN_URL, { cache: 'force-cache' });
-  if (!res.ok || !res.body) throw new Error('ASSET_LOAD_FAILED');
-  // #262: Cloudflare Edge가 이미 gzip 해제한 경우 이중 해제 방지
-  const encoding = res.headers.get('content-encoding') ?? '';
-  if (encoding.toLowerCase().includes('gzip')) {
-    return res.arrayBuffer();
+  if (!res.ok) throw new Error('ASSET_LOAD_FAILED');
+  const raw = await res.arrayBuffer();
+  const h = new Uint8Array(raw, 0, Math.min(4, raw.byteLength));
+  // 1) 이미 원시 WASM (\0asm = 00 61 73 6d)이면 그대로 사용
+  if (h[0] === 0x00 && h[1] === 0x61 && h[2] === 0x73 && h[3] === 0x6d) {
+    return raw;
   }
-  if (typeof DecompressionStream === 'undefined') {
-    throw new Error('UNSUPPORTED_BROWSER');
+  // 2) gzip 매직 바이트 (1f 8b)이면 DecompressionStream으로 해제
+  if (h[0] === 0x1f && h[1] === 0x8b) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('UNSUPPORTED_BROWSER');
+    const ds = new DecompressionStream('gzip');
+    const inflated = new Response(new Blob([raw]).stream().pipeThrough(ds));
+    return inflated.arrayBuffer();
   }
-  const stream = res.body.pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).arrayBuffer();
+  throw new Error('ASSET_LOAD_FAILED'); // 손상·HTML 오류 페이지 등은 ASSET_LOAD_FAILED로 고정
 }
 
 async function fetchFontBytes(url: string, required: boolean): Promise<Uint8Array | null> {

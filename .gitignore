@@ -4,6 +4,7 @@ dist/
 vendor/
 public/fonts/*.ttf
 public/fonts/*.woff2
+public/assets/*.wasm.bin
 *.tsbuildinfo
 .DS_Store
 

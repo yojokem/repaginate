@@ -151,3 +151,16 @@ describe('102-클로드B N2: 1단계 normalizePaste 펜스 내부 미적용', ()
     expect(markdownToTypst(nfd)).toBe('한글'); // 펜스 밖은 기존대로 NFC
   });
 });
+
+describe('104-클로드B N5·N10: 평문 줄 머리 =/+ 이스케이프 · NUL 스푸핑 차단', () => {
+  it('N5. 일반 평문 줄 첫 글자 = / + 가 Typst 제목·목록 마커로 변형되지 않는다', () => {
+    expect(markdownToTypst('= 합계\n+ 추가')).toBe('\\= 합계\n\\+ 추가');
+    expect(markdownToTypst('## 제목')).toBe('== 제목'); // 실제 마크다운 제목은 기존대로 변환
+  });
+
+  it('N10. 입력에 섞인 U+0000 은 제거되어 자리표시자 오인 복원이 일어나지 않는다', () => {
+    const out = markdownToTypst('\u0000TOK0\u0000**굵게**');
+    expect(out).not.toContain('\u0000');
+    expect(out).toBe('TOK0#strong[굵게]');
+  });
+});

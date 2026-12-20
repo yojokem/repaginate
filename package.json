@@ -4,12 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "node scripts/pack-wasm.mjs && vite build && node scripts/check-pages-limits.mjs",
+    "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
+    "check:contract": "node scripts/check-assets-contract.mjs",
     "bench": "vite --open /bench/run.html?n=30&cases=G01,G05,G11"
   },
   "dependencies": {
+    "@myriaddreamin/typst-ts-renderer": "0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@myriaddreamin/typst.ts": "0.7.0"
   },
   "devDependencies": {
