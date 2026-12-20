@@ -9,6 +9,7 @@ import { TypstWorkerClient, type CompileResult } from '../worker/client';
 import { SAMPLE_DOCS } from '../data/samples';
 import { buildPdfFilename, detectMobileEnv, triggerPdfExport } from '../lib/mobile-env';
 import { resolveFeatureGate } from './pro-modal';
+import { trackEvent, toByteBucket } from '../lib/analytics';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -17,6 +18,13 @@ const PRESET_LABELS: Record<PresetId, string> = {
   outline: '개조식',
   report: 'A4 리포트',
 };
+
+// 112-클로드B R1: macOS Option+1/2/3은 e.key가 ¡™£ 등 특수문자로 들어오므로 물리 키 e.code로 판별한다.
+const DIGIT_CODES = ['Digit1', 'Digit2', 'Digit3'] as const;
+export function presetFromAltDigitCode(code: string): PresetId | null {
+  const idx = (DIGIT_CODES as readonly string[]).indexOf(code);
+  return idx === -1 ? null : PRESET_ORDER[idx];
+}
 
 /** 100-클로드B §2-4: UTF-8 멀티바이트(한글) 문자 경계를 깨지 않고 64 KiB 이내로 절단 */
 export function truncateToUtf8Bytes(input: string, maxBytes = MAX_INPUT_BYTES): string {
@@ -48,6 +56,9 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   let latestPdf: Uint8Array | null = null;
   let previewUrl: string | null = null;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
+  let wipeGeneration = 0; // 112-클로드B R2: wipe 클릭 시 증가 → 이전 세대 컴파일 콜백·초안 저장 무시
+  let scheduledGen = 0;
+  let pasteInputTracked = false;
 
   root.replaceChildren();
   const shell = document.createElement('div');
@@ -98,6 +109,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       syncPresetButtons();
       textarea.value = s.markdown;
       triggerCompile();
+      trackEvent('sample_load', { preset: s.id });
     });
     sampleGroup.appendChild(btn);
   }
@@ -113,7 +125,10 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const saveRpageBtn = document.createElement('button');
   saveRpageBtn.type = 'button';
   saveRpageBtn.textContent = '.rpage 저장';
-  saveRpageBtn.addEventListener('click', () => exportRpage(preset, textarea.value));
+  saveRpageBtn.addEventListener('click', () => {
+    exportRpage(preset, textarea.value);
+    trackEvent('rpage_save', { preset });
+  });
 
   const exportPdfBtn = document.createElement('button');
   exportPdfBtn.type = 'button';
@@ -203,6 +218,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const controller = new CompileController<CompileResult>(
     (src) => workerClient.compile(src),
     (res) => {
+      if (scheduledGen !== wipeGeneration) return; // 112-클로드B R2: wipe 이전 세대 컴파일 결과 무시
       latestPdf = res.pdf;
       statusEl.textContent = `브라우저 로컬 처리 · ${Math.round(res.elapsedMs)} ms`;
       if (!env.isIOS) {
@@ -212,6 +228,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       }
     },
     (status: CompilerStatus, err?: string) => {
+      if (scheduledGen !== wipeGeneration) return; // 112-클로드B R2: wipe 이전 세대 상태 콜백 무시
       if (status === 'compiling') statusEl.textContent = '조판 중…';
       if (status === 'error') {
         const code = err && err in ERROR_CATALOG ? (err as ErrorCode) : 'SYNTAX_PARSE_ERROR';
@@ -227,12 +244,16 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     try {
       const body = markdownToTypst(textarea.value);
       const fullTypst = `${buildTypstPreamble(preset, gate.isPro)}\n${body}`;
+      scheduledGen = wipeGeneration;
       controller.schedule(fullTypst);
     } catch (err) {
       showToast(asErrorCode(err));
     }
     if (draftTimer) clearTimeout(draftTimer);
+    const gen = wipeGeneration;
     draftTimer = setTimeout(async () => {
+      draftTimer = null;
+      if (gen !== wipeGeneration) return; // 112-클로드B R2: wipe 이후 대기 중 초안 재저장 방지
       const res = await saveDraft(preset, textarea.value);
       if (res === 'STORAGE_QUOTA_EXCEEDED') showToast('STORAGE_QUOTA_EXCEEDED');
     }, 800);
@@ -242,14 +263,25 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     preset = next;
     syncPresetButtons();
     triggerCompile();
+    trackEvent('preset_change', { preset: next });
   }
 
   function doExportPdf(): void {
     if (!latestPdf) return;
     triggerPdfExport(latestPdf, buildPdfFilename(textarea.value, preset), env);
+    trackEvent('pdf_export_done', {
+      preset,
+      byteBucket: toByteBucket(ENCODER.encode(normalizePaste(textarea.value)).byteLength),
+    });
   }
 
-  textarea.addEventListener('input', triggerCompile);
+  textarea.addEventListener('input', () => {
+    if (!pasteInputTracked && textarea.value.trim().length > 0) {
+      pasteInputTracked = true;
+      trackEvent('paste_input'); // #307 퍼널: 최초 입력·붙여넣기 1회만
+    }
+    triggerCompile();
+  });
   exportPdfBtn.addEventListener('click', doExportPdf);
 
   fileInput.addEventListener('change', async () => {
@@ -269,10 +301,23 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   });
 
   wipeBtn.addEventListener('click', async () => {
+    // 112-클로드B R2: 대기 중 초안 저장·진행 중 컴파일 결과·미리보기 잔존을 모두 막는다.
+    wipeGeneration += 1;
+    if (draftTimer) {
+      clearTimeout(draftTimer);
+      draftTimer = null;
+    }
+    controller.dispose(); // 대기 중 디바운스·진행 중 컴파일 콜백의 seq 무효화
+    workerClient.reset(); // 진행 중 컴파일 즉시 중단
     try {
       await wipeAllLocalData();
       textarea.value = '';
       latestPdf = null;
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+      previewFrame.removeAttribute('src');
       updateByteCounter();
       statusEl.textContent = '이 기기의 임시 기록을 모두 지웠습니다.';
     } catch {
@@ -289,9 +334,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     } else if (mod && e.key === 'Enter') {
       e.preventDefault();
       triggerCompile();
-    } else if (e.altKey && ['1', '2', '3'].includes(e.key)) {
-      e.preventDefault();
-      setPreset(PRESET_ORDER[Number(e.key) - 1]);
+    } else if (e.altKey) {
+      const altPreset = presetFromAltDigitCode(e.code);
+      if (altPreset) {
+        e.preventDefault();
+        setPreset(altPreset);
+      }
     } else if (e.key === 'Escape') {
       toast.hidden = true;
     }
@@ -309,6 +357,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
   syncPresetButtons();
   triggerCompile();
+  trackEvent('page_view');
 
   return () => {
     window.removeEventListener('keydown', onKeyDown);

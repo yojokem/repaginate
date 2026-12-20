@@ -100,4 +100,31 @@ describe('CompileController (#290)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(runCompile).not.toHaveBeenCalled();
   });
+
+  it('R2. dispose() 이후 진행 중 컴파일 결과는 무시되고, 다음 schedule()은 정상 동작한다 (기기 기록 지우기)', async () => {
+    vi.useFakeTimers();
+    const pending = new Map<string, (out: string) => void>();
+    const results: string[] = [];
+
+    const ctrl = new CompileController<string>(
+      (src) => new Promise<string>((resolve) => pending.set(src, resolve)),
+      (out) => results.push(out),
+      () => {},
+    );
+
+    ctrl.schedule('old');
+    await vi.advanceTimersByTimeAsync(250); // wipe 직전 컴파일 진행 중
+    expect(pending.has('old')).toBe(true);
+
+    ctrl.dispose(); // wipe: 진행 중 컴파일 콜백 무효화
+    pending.get('old')!('out-old');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(results).toEqual([]); // 지운 뒤 도착한 이전 세대 결과는 버림
+
+    ctrl.schedule('new'); // wipe 후 새 입력은 다시 정상 컴파일
+    await vi.advanceTimersByTimeAsync(250);
+    pending.get('new')!('out-new');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(results).toEqual(['out-new']);
+  });
 });

@@ -27,4 +27,36 @@ describe('Zero-PII analytics (#307)', () => {
   it('4. sendBeacon 부재 환경에서도 예외를 던지지 않는다', () => {
     expect(() => trackEvent('pdf_export_done', { preset: 'outline' }, 'https://example.invalid/e')).not.toThrow();
   });
+
+  it('5. sendBeacon Blob은 CORS 안전한 text/plain;charset=UTF-8이며 화이트리스트 페이로드만 보낸다 (R3)', async () => {
+    const calls: Array<{ url: string; body: Blob }> = [];
+    const orig = navigator.sendBeacon;
+    Object.defineProperty(navigator, 'sendBeacon', {
+      value: (url: string, body: Blob) => {
+        calls.push({ url, body });
+        return true;
+      },
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const ok = trackEvent('pdf_export_done', { preset: '2col', byteBucket: '4k-16k' }, '/e');
+      expect(ok).toBe(true);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe('/e');
+      // Blob.type getter는 ASCII 소문자로 정규화한다(생성 시 'text/plain;charset=UTF-8' 지정).
+      expect(calls[0].body.type).toBe('text/plain;charset=utf-8');
+      expect(JSON.parse(await calls[0].body.text())).toEqual({
+        ev: 'pdf_export_done',
+        preset: '2col',
+        byteBucket: '4k-16k',
+      });
+    } finally {
+      if (orig) {
+        Object.defineProperty(navigator, 'sendBeacon', { value: orig, configurable: true, writable: true });
+      } else {
+        delete (navigator as { sendBeacon?: unknown }).sendBeacon;
+      }
+    }
+  });
 });

@@ -154,8 +154,16 @@ describe('102-클로드B N2: 1단계 normalizePaste 펜스 내부 미적용', ()
 
 describe('104-클로드B N5·N10: 평문 줄 머리 =/+ 이스케이프 · NUL 스푸핑 차단', () => {
   it('N5. 일반 평문 줄 첫 글자 = / + 가 Typst 제목·목록 마커로 변형되지 않는다', () => {
-    expect(markdownToTypst('= 합계\n+ 추가')).toBe('\\= 합계\n\\+ 추가');
+    // 112-클로드B R5: `+ `(공백 동반)는 CommonMark 불릿으로 변환하므로, 공백 없는 `+10%` 평문으로 N5 회귀를 검증한다.
+    expect(markdownToTypst('= 합계\n+10% 증가')).toBe('\\= 합계\n\\+10% 증가');
     expect(markdownToTypst('## 제목')).toBe('== 제목'); // 실제 마크다운 제목은 기존대로 변환
+  });
+
+  it('R5. CommonMark `+ ` 불릿을 `- ` 목록으로 변환한다 (중첩·체크박스 포함)', () => {
+    expect(markdownToTypst('+ 첫째\n+ 둘째')).toBe('- 첫째\n- 둘째');
+    expect(markdownToTypst('+ 상위\n  + 하위')).toBe('- 상위\n  - 하위');
+    expect(markdownToTypst('+ [x] 완료\n+ [ ] 미완료')).toBe('- ☑ 완료\n- ☐ 미완료');
+    expect(markdownToTypst('+10% 인상\n+ **굵게**')).toBe('\\+10% 인상\n- #strong[굵게]');
   });
 
   it('N10. 입력에 섞인 U+0000 은 제거되어 자리표시자 오인 복원이 일어나지 않는다', () => {

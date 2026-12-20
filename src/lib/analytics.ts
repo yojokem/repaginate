@@ -61,7 +61,7 @@ export function trackEvent(
   try {
     const body = JSON.stringify(buildSafePayload(ev, props));
     if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      return navigator.sendBeacon(endpoint, new Blob([body], { type: 'application/json' }));
+      return navigator.sendBeacon(endpoint, new Blob([body], { type: 'text/plain;charset=UTF-8' }));
     }
     return false;
   } catch {

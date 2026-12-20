@@ -124,13 +124,13 @@ export function markdownToTypst(rawInput: string): string {
       out.push(`${'='.repeat(heading[1].length)} ${formatInline(heading[2])}`);
       continue;
     }
-    const task = line.match(/^(\s*)[-*]\s+\[([ xX])\]\s+(.*)$/);
+    const task = line.match(/^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/);
     if (task) {
       const box = task[2].toLowerCase() === 'x' ? '☑' : '☐';
       out.push(`${task[1]}- ${box} ${formatInline(task[3])}`); // 체크박스 (#270-4)
       continue;
     }
-    const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
+    const bullet = line.match(/^(\s*)[-*+]\s+(.*)$/); // 112-클로드B R5: CommonMark + 불릿 지원
     if (bullet) {
       // 들여쓰기 계층 유지 (#270-8)
       out.push(`${bullet[1]}- ${formatInline(bullet[2])}`);

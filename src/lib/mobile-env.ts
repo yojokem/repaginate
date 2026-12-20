@@ -15,15 +15,24 @@ export function detectMobileEnv(ua = typeof navigator !== 'undefined' ? navigato
   return { isInAppBrowser, isIOS };
 }
 
+// 112-클로드B R4: 날짜 폴백은 UTC toISOString 대신 로컬(KST) 연월일을 쓴다.
+export function localDateStamp(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}${m}${day}`;
+}
+
 export function buildPdfFilename(markdown: string, preset: PresetId): string {
   const firstLine = markdown
     .split('\n')
     .map((l) => l.replace(/^#+\s*/, '').trim())
     .find((l) => l.length > 0);
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  let base = (firstLine ?? `repaginate-${stamp}`)
-    .normalize('NFC')
+  const stamp = localDateStamp();
+  // 112-클로드B R4: UTF-16 단위 slice는 이모지 서로게이트 페어를 반으로 자를 수 있어 코드 포인트 단위로 절단한다.
+  let base = Array.from((firstLine ?? `repaginate-${stamp}`).normalize('NFC'))
     .slice(0, 50)
+    .join('')
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
     .replace(/\s+/g, '-')
     .replace(/^[.\-\s]+|[.\-\s]+$/g, '');

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../../src/core/transpile';
 import { SAMPLE_DOCS } from '../../src/data/samples';
-import { buildPdfFilename, detectMobileEnv } from '../../src/lib/mobile-env';
+import { buildPdfFilename, detectMobileEnv, localDateStamp } from '../../src/lib/mobile-env';
 import { ENABLE_PRO_UI, resolveFeatureGate } from '../../src/ui/pro-modal';
-import { truncateToUtf8Bytes } from '../../src/ui/app';
+import { presetFromAltDigitCode, truncateToUtf8Bytes } from '../../src/ui/app';
 
 const enc = new TextEncoder();
 
@@ -54,6 +54,31 @@ describe('M2 #300 — detectMobileEnv & buildPdfFilename', () => {
 
   it('8. 빈 문서는 날짜 폴백 파일명을 생성한다', () => {
     expect(buildPdfFilename('   \n  ', '2col')).toMatch(/^repaginate-\d{8}-2col\.pdf$/);
+  });
+
+  it('8-1. 날짜 폴백은 UTC가 아닌 로컬 연월일을 쓴다 (R4)', () => {
+    expect(localDateStamp(new Date(2026, 11, 20, 0, 30))).toBe('20261220');
+    expect(localDateStamp(new Date(2026, 0, 5, 23, 59))).toBe('20260105');
+    expect(buildPdfFilename('', '2col')).toContain(`repaginate-${localDateStamp()}-2col.pdf`);
+  });
+
+  it('8-2. 50자 절단이 이모지 서로게이트 페어를 반으로 자르지 않는다 (R4)', () => {
+    const title = `# 가${'😀'.repeat(60)}\n본문`; // 코드 포인트 61개 · UTF-16으로는 1 + 120 = 121단위
+    const filename = buildPdfFilename(title, '2col');
+    expect(filename).toBe(`가${'😀'.repeat(49)}-2col.pdf`);
+    expect(filename).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/); // 짝 없는 상위 서로게이트 없음
+    expect(filename).not.toMatch(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/); // 짝 없는 하위 서로게이트 없음
+  });
+});
+
+describe('M2 #300 — 프리셋 단축키 판별 (112-클로드B R1)', () => {
+  it('12. Alt+1/2/3은 macOS 특수문자 e.key와 무관하게 e.code Digit1~3으로 판별한다', () => {
+    expect(presetFromAltDigitCode('Digit1')).toBe('2col');
+    expect(presetFromAltDigitCode('Digit2')).toBe('outline');
+    expect(presetFromAltDigitCode('Digit3')).toBe('report');
+    expect(presetFromAltDigitCode('Digit4')).toBeNull();
+    expect(presetFromAltDigitCode('Numpad1')).toBeNull();
+    expect(presetFromAltDigitCode('¡')).toBeNull();
   });
 });
 
