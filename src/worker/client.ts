@@ -21,6 +21,8 @@ export class TypstWorkerClient {
   private worker: Worker | null = null;
   private jobId = 0;
   private compileCount = 0;
+  // 115-클로드B P3: reset() 시 대기 중 컴파일 Promise를 즉시 WORKER_RESET으로 거절해 8초 watchdog 타이머를 정리한다.
+  private readonly pendingCancels = new Set<() => void>();
 
   private ensureWorker(): Worker {
     if (!this.worker) {
@@ -43,11 +45,20 @@ export class TypstWorkerClient {
     return new Promise<CompileResult>((resolve, reject) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let cancelOnReset: () => void = () => {};
 
       const cleanup = () => {
         if (timer !== undefined) clearTimeout(timer);
+        this.pendingCancels.delete(cancelOnReset);
         worker.removeEventListener('message', onMessage);
         worker.removeEventListener('error', onError);
+      };
+
+      cancelOnReset = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('WORKER_RESET')); // P3: reset() 호출 시 8초 watchdog을 기다리지 않고 즉시 정리
       };
 
       const onMessage = (ev: MessageEvent) => {
@@ -81,6 +92,7 @@ export class TypstWorkerClient {
         reject(new Error('COMPILE_TIMEOUT'));
       }, WATCHDOG_MS);
 
+      this.pendingCancels.add(cancelOnReset);
       worker.addEventListener('message', onMessage);
       worker.addEventListener('error', onError);
       worker.postMessage({ type: 'COMPILE', jobId: id, typstSource });
@@ -91,5 +103,9 @@ export class TypstWorkerClient {
     this.worker?.terminate();
     this.worker = null;
     this.compileCount = 0;
+    // P3: 대기 중인 모든 컴파일을 WORKER_RESET으로 즉시 거절하고 각 job의 8초 타이머를 해제한다.
+    const cancels = [...this.pendingCancels];
+    this.pendingCancels.clear();
+    for (const cancel of cancels) cancel();
   }
 }

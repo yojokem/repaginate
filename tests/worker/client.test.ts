@@ -146,24 +146,25 @@ describe('TypstWorkerClient (#298)', () => {
     await expect(p2).resolves.toEqual({ pdf, elapsedMs: 1 });
   });
 
-  it('F10. 이전 작업 타이머는 워커 인스턴스를 식별해 새 워커를 종료하지 않는다', async () => {
+  it('F10·P3. reset()은 대기 중 컴파일을 WORKER_RESET으로 즉시 거절하고 이전 타이머가 새 워커를 종료하지 않는다', async () => {
     const client = new TypstWorkerClient();
     const p1 = client.compile('= 이전 작업');
     const w1 = FakeWorker.instances[0];
-    const p1Assert = expect(p1).rejects.toThrow('COMPILE_TIMEOUT');
+    const p1Assert = expect(p1).rejects.toThrow('WORKER_RESET');
     await vi.advanceTimersByTimeAsync(4_000);
 
-    // 워커 교체(reset 등) 뒤 새 compile이 새 워커에서 시작된 상황
+    // 워커 교체(reset) 시 P3: 8초 watchdog을 기다리지 않고 진행 중 Promise를 즉시 WORKER_RESET으로 거절
     client.reset();
+    await p1Assert;
+    expect(w1.terminated).toBe(true);
+
     const p2 = client.compile('= 새 작업');
     expect(FakeWorker.instances).toHaveLength(2);
     const w2 = FakeWorker.instances[1];
     expect(w2.posted[0].jobId).toBe(2);
 
-    // 이전 작업 타이머(총 8,000 ms) 만료 시점 — 새 워커를 죽이지 않아야 한다
+    // 이전 작업 타이머(총 8,000 ms)가 정리되어 만료 시점에도 새 워커를 죽이지 않아야 한다
     await vi.advanceTimersByTimeAsync(4_000);
-    await p1Assert;
-    expect(w1.terminated).toBe(true);
     expect(w2.terminated).toBe(false);
 
     const pdf = new Uint8Array([7]);

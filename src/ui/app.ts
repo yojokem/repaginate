@@ -9,7 +9,7 @@ import { TypstWorkerClient, type CompileResult } from '../worker/client';
 import { SAMPLE_DOCS } from '../data/samples';
 import { buildPdfFilename, detectMobileEnv, triggerPdfExport } from '../lib/mobile-env';
 import { resolveFeatureGate } from './pro-modal';
-import { trackEvent, toByteBucket } from '../lib/analytics';
+import { trackEvent, toByteBucket, resolveSourceChannel } from '../lib/analytics';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -24,6 +24,11 @@ const DIGIT_CODES = ['Digit1', 'Digit2', 'Digit3'] as const;
 export function presetFromAltDigitCode(code: string): PresetId | null {
   const idx = (DIGIT_CODES as readonly string[]).indexOf(code);
   return idx === -1 ? null : PRESET_ORDER[idx];
+}
+
+// 115-클로드B P1: Windows AltGr(ctrlKey+altKey)과 Alt+Meta 조합은 프리셋 전환에서 제외한다.
+export function presetFromAltKey(e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; code: string }): PresetId | null {
+  return e.altKey && !e.ctrlKey && !e.metaKey ? presetFromAltDigitCode(e.code) : null;
 }
 
 /** 100-클로드B §2-4: UTF-8 멀티바이트(한글) 문자 경계를 깨지 않고 64 KiB 이내로 절단 */
@@ -50,6 +55,7 @@ function asErrorCode(err: unknown): ErrorCode {
 export async function mountRepaginateApp(root: HTMLElement): Promise<() => void> {
   const env = detectMobileEnv();
   const gate = resolveFeatureGate(false); // v0.1: 무료 단일 버전
+  const sourceChannel = resolveSourceChannel(); // #331: ?src= 유입 채널 4종 화이트리스트
   const workerClient = new TypstWorkerClient();
 
   let preset: PresetId = '2col';
@@ -59,6 +65,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   let wipeGeneration = 0; // 112-클로드B R2: wipe 클릭 시 증가 → 이전 세대 컴파일 콜백·초안 저장 무시
   let scheduledGen = 0;
   let pasteInputTracked = false;
+  let userInteracted = false; // IndexedDB 초안 복원이 사용자 조작(단축키·샘플·입력)을 덮어쓰지 않도록 가드
 
   root.replaceChildren();
   const shell = document.createElement('div');
@@ -93,6 +100,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = PRESET_LABELS[id];
+    btn.dataset.preset = id; // #314 Playwright E2E 계약 ([data-preset])
     btn.setAttribute('aria-pressed', String(id === preset));
     btn.addEventListener('click', () => setPreset(id));
     presetBtns.set(id, btn);
@@ -105,11 +113,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     btn.type = 'button';
     btn.textContent = s.label;
     btn.addEventListener('click', () => {
+      userInteracted = true;
       preset = s.id;
       syncPresetButtons();
       textarea.value = s.markdown;
       triggerCompile();
-      trackEvent('sample_load', { preset: s.id });
+      trackEvent('sample_load', { preset: s.id, src: sourceChannel });
     });
     sampleGroup.appendChild(btn);
   }
@@ -127,7 +136,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   saveRpageBtn.textContent = '.rpage 저장';
   saveRpageBtn.addEventListener('click', () => {
     exportRpage(preset, textarea.value);
-    trackEvent('rpage_save', { preset });
+    trackEvent('rpage_save', { preset, src: sourceChannel });
   });
 
   const exportPdfBtn = document.createElement('button');
@@ -147,12 +156,14 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   const previewWrap = document.createElement('section');
   previewWrap.className = 'rp-preview';
-  previewWrap.dataset.testid = 'preview-canvas'; // #280 Playwright E2E 계약
   const previewFrame = document.createElement('iframe');
   previewFrame.title = 'A4 PDF 미리보기';
   if (!env.isIOS) {
+    // #314 G1/R2/R4/N9 E2E 계약: preview-canvas 요소의 src(blob:) 속성을 직접 검증한다.
+    previewFrame.dataset.testid = 'preview-canvas';
     previewWrap.appendChild(previewFrame);
   } else {
+    previewWrap.dataset.testid = 'preview-canvas'; // #280 계약 유지(iOS는 iframe 대신 안내문)
     const iosNote = document.createElement('p');
     iosNote.textContent = 'iOS Safari에서는 [PDF 저장]을 눌러 전체 페이지를 확인·저장할 수 있어요.';
     previewWrap.appendChild(iosNote);
@@ -260,10 +271,11 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
 
   function setPreset(next: PresetId): void {
+    userInteracted = true;
     preset = next;
     syncPresetButtons();
     triggerCompile();
-    trackEvent('preset_change', { preset: next });
+    trackEvent('preset_change', { preset: next, src: sourceChannel });
   }
 
   function doExportPdf(): void {
@@ -272,13 +284,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     trackEvent('pdf_export_done', {
       preset,
       byteBucket: toByteBucket(ENCODER.encode(normalizePaste(textarea.value)).byteLength),
+      src: sourceChannel,
     });
   }
 
   textarea.addEventListener('input', () => {
+    userInteracted = true;
     if (!pasteInputTracked && textarea.value.trim().length > 0) {
       pasteInputTracked = true;
-      trackEvent('paste_input'); // #307 퍼널: 최초 입력·붙여넣기 1회만
+      trackEvent('paste_input', { src: sourceChannel }); // #307 퍼널: 최초 입력·붙여넣기 1회만
     }
     triggerCompile();
   });
@@ -289,6 +303,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     if (!file) return;
     try {
       const imported = await importLocalFile(file);
+      userInteracted = true;
       if (imported.preset) preset = imported.preset;
       syncPresetButtons();
       textarea.value = imported.markdown;
@@ -308,10 +323,13 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       draftTimer = null;
     }
     controller.dispose(); // 대기 중 디바운스·진행 중 컴파일 콜백의 seq 무효화
-    workerClient.reset(); // 진행 중 컴파일 즉시 중단
+    workerClient.reset(); // 진행 중 컴파일 즉시 중단(P3: WORKER_RESET으로 watchdog 즉시 정리)
+    // 115-클로드B P2: await 전에 편집기를 잠그고 비워 wipe 중 입력 경합을 막는다.
+    textarea.disabled = true;
+    wipeBtn.disabled = true;
+    textarea.value = '';
     try {
       await wipeAllLocalData();
-      textarea.value = '';
       latestPdf = null;
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
@@ -322,6 +340,9 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       statusEl.textContent = '이 기기의 임시 기록을 모두 지웠습니다.';
     } catch {
       showToast('STORAGE_QUOTA_EXCEEDED', '다른 Repaginate 탭을 닫은 뒤 다시 시도해 주세요.');
+    } finally {
+      textarea.disabled = false;
+      wipeBtn.disabled = false;
     }
   });
 
@@ -334,30 +355,33 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     } else if (mod && e.key === 'Enter') {
       e.preventDefault();
       triggerCompile();
-    } else if (e.altKey) {
-      const altPreset = presetFromAltDigitCode(e.code);
+    } else {
+      const altPreset = presetFromAltKey(e); // P1: altKey && !ctrlKey && !metaKey 가드
       if (altPreset) {
         e.preventDefault();
         setPreset(altPreset);
+      } else if (e.key === 'Escape') {
+        toast.hidden = true;
       }
-    } else if (e.key === 'Escape') {
-      toast.hidden = true;
     }
   };
-  window.addEventListener('keydown', onKeyDown);
 
-  // 초기 복원: IndexedDB 초안 없으면 첫 3초 샘플(#240/#273) 자동 로드
-  const saved = await loadDraft();
-  if (saved && saved.markdown.trim()) {
-    preset = saved.preset;
-    textarea.value = saved.markdown;
-  } else {
-    preset = SAMPLE_DOCS[0].id;
-    textarea.value = SAMPLE_DOCS[0].markdown;
-  }
+  // 초기 상태: 첫 3초 샘플(#240/#273)을 즉시 렌더하고, IndexedDB 초안은 사용자 조작 전에만 복원한다.
+  // (#314 R1: load 이벤트 직후 Alt+숫자 전환이 초안 복원 콜백에 덮여 사라지는 경합 방지)
+  preset = SAMPLE_DOCS[0].id;
+  textarea.value = SAMPLE_DOCS[0].markdown;
   syncPresetButtons();
   triggerCompile();
-  trackEvent('page_view');
+  trackEvent('page_view', { src: sourceChannel });
+  window.addEventListener('keydown', onKeyDown);
+
+  const saved = await loadDraft();
+  if (!userInteracted && saved && saved.markdown.trim()) {
+    preset = saved.preset;
+    textarea.value = saved.markdown;
+    syncPresetButtons();
+    triggerCompile();
+  }
 
   return () => {
     window.removeEventListener('keydown', onKeyDown);

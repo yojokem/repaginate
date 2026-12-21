@@ -17,3 +17,10 @@
 
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
+
+# 17-2 #331: Cloudflare Pages *.pages.dev 프리뷰·별칭 중복 색인 차단 (커스텀 도메인 repaginate.app 에는 적용되지 않음)
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex

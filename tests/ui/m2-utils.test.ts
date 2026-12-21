@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../../src/core/transpile';
 import { SAMPLE_DOCS } from '../../src/data/samples';
 import { buildPdfFilename, detectMobileEnv, localDateStamp } from '../../src/lib/mobile-env';
 import { ENABLE_PRO_UI, resolveFeatureGate } from '../../src/ui/pro-modal';
-import { presetFromAltDigitCode, truncateToUtf8Bytes } from '../../src/ui/app';
+import { presetFromAltDigitCode, presetFromAltKey, truncateToUtf8Bytes } from '../../src/ui/app';
 
 const enc = new TextEncoder();
 
@@ -79,6 +80,32 @@ describe('M2 #300 — 프리셋 단축키 판별 (112-클로드B R1)', () => {
     expect(presetFromAltDigitCode('Digit4')).toBeNull();
     expect(presetFromAltDigitCode('Numpad1')).toBeNull();
     expect(presetFromAltDigitCode('¡')).toBeNull();
+  });
+
+  it('13. [P1] Windows AltGr(ctrlKey+altKey+Digit2) 입력 시 프리셋 전환 차단', () => {
+    expect(presetFromAltKey({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit2' })).toBe('outline');
+    expect(presetFromAltKey({ altKey: true, ctrlKey: true, metaKey: false, code: 'Digit2' })).toBeNull(); // AltGr 방어
+    expect(presetFromAltKey({ altKey: true, ctrlKey: false, metaKey: true, code: 'Digit1' })).toBeNull();
+    expect(presetFromAltKey({ altKey: false, ctrlKey: false, metaKey: false, code: 'Digit1' })).toBeNull();
+  });
+});
+
+describe('M3 — P2 wipe 입력 경합 방지 가드', () => {
+  it('14. [P2] wipe 핸들러는 await wipeAllLocalData() 전에 textarea.disabled = true·value = \'\' 를 적용하고 finally에서 복원한다', () => {
+    const src = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
+    const start = src.indexOf("wipeBtn.addEventListener('click'");
+    expect(start).toBeGreaterThan(-1);
+    const block = src.slice(start, src.indexOf('\n  });', start) + 5);
+    const awaitIdx = block.indexOf('await wipeAllLocalData()');
+    const disableIdx = block.indexOf('textarea.disabled = true');
+    const clearIdx = block.indexOf("textarea.value = ''");
+    expect(awaitIdx).toBeGreaterThan(-1);
+    expect(disableIdx).toBeGreaterThan(-1);
+    expect(disableIdx).toBeLessThan(awaitIdx);
+    expect(clearIdx).toBeGreaterThan(-1);
+    expect(clearIdx).toBeLessThan(awaitIdx);
+    expect(block).toMatch(/finally\s*\{[\s\S]*textarea\.disabled\s*=\s*false/);
+    expect(block).toMatch(/finally\s*\{[\s\S]*wipeBtn\.disabled\s*=\s*false/);
   });
 });
 

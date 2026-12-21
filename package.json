@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/pack-wasm.mjs && vite build && node scripts/check-pages-limits.mjs",
-    "build:prod": "node scripts/pack-wasm.mjs && vite build && node scripts/check-pages-limits.mjs --require-fonts",
+    "build": "node scripts/pack-wasm.mjs && vite build && node scripts/patch-typst-csp.mjs && node scripts/check-pages-limits.mjs",
+    "build:prod": "node scripts/pack-wasm.mjs && vite build && node scripts/patch-typst-csp.mjs && node scripts/check-pages-limits.mjs --require-fonts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -20,6 +20,7 @@
     "@myriaddreamin/typst.ts": "0.7.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/node": "^22.20.8",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",

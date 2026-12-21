@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://repaginate.app/sitemap.xml

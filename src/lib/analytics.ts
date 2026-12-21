@@ -11,10 +11,16 @@ export type FunnelEvent =
 export type ByteBucket = '<4k' | '4k-16k' | '16k-64k';
 export type MsBucket = '<300' | '300-1000' | '>1000';
 
+// 17-2 #331: ?src= 유입 채널 화이트리스트 4종. 임의 문자열은 other로 정규화(PII·사용자 ID 원문 전송 금지).
+export const SOURCE_CHANNELS = ['reels', 'dm', 'hn', 'direct'] as const;
+export type SourceChannel = (typeof SOURCE_CHANNELS)[number] | 'other';
+const ALLOWED_SOURCE_CHANNELS = new Set<string>(SOURCE_CHANNELS);
+
 export interface SafeProps {
   preset?: PresetId;
   byteBucket?: ByteBucket;
   msBucket?: MsBucket;
+  src?: SourceChannel;
 }
 
 export interface AnalyticsPayload {
@@ -22,6 +28,22 @@ export interface AnalyticsPayload {
   preset?: PresetId;
   byteBucket?: ByteBucket;
   msBucket?: MsBucket;
+  src?: SourceChannel;
+}
+
+export function normalizeSourceChannel(raw: string | null | undefined): SourceChannel {
+  if (!raw) return 'direct';
+  const value = raw.trim().toLowerCase();
+  if (!value) return 'direct';
+  return ALLOWED_SOURCE_CHANNELS.has(value) ? (value as SourceChannel) : 'other';
+}
+
+export function resolveSourceChannel(search = typeof location !== 'undefined' ? location.search : ''): SourceChannel {
+  try {
+    return normalizeSourceChannel(new URLSearchParams(search).get('src'));
+  } catch {
+    return 'direct';
+  }
 }
 
 export function toByteBucket(bytes: number): ByteBucket {
@@ -36,7 +58,7 @@ export function toMsBucket(ms: number): MsBucket {
   return '>1000';
 }
 
-/** 허용 키 3종 외 모든 필드를 강제 제거해 Zero-PII 보장 */
+/** 허용 키 외 모든 필드를 강제 제거해 Zero-PII 보장 */
 export function buildSafePayload(ev: FunnelEvent, props?: SafeProps): AnalyticsPayload {
   const out: AnalyticsPayload = { ev };
   if (props?.preset === '2col' || props?.preset === 'outline' || props?.preset === 'report') {
@@ -47,6 +69,9 @@ export function buildSafePayload(ev: FunnelEvent, props?: SafeProps): AnalyticsP
   }
   if (props?.msBucket === '<300' || props?.msBucket === '300-1000' || props?.msBucket === '>1000') {
     out.msBucket = props.msBucket;
+  }
+  if (props?.src) {
+    out.src = normalizeSourceChannel(props.src);
   }
   return out;
 }
