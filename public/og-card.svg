@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0F172A"/>
+  <rect x="64" y="64" width="1072" height="502" rx="28" fill="#1E293B" stroke="#334155" stroke-width="2"/>
+  <text x="116" y="168" fill="#38BDF8" font-family="sans-serif" font-size="28" font-weight="700">REPAGINATE · 100% LOCAL WEBASSEMBLY</text>
+  <text x="116" y="268" fill="#F8FAFC" font-family="sans-serif" font-size="60" font-weight="800">노션·텍스트 복붙 한 번으로</text>
+  <text x="116" y="346" fill="#F8FAFC" font-family="sans-serif" font-size="60" font-weight="800">1초 만에 A4 2단·개조식 PDF</text>
+  <text x="116" y="426" fill="#CBD5E1" font-family="sans-serif" font-size="30">설치·로그인·서버 원문 전송 0 · 브라우저 로컬 즉시 재조판</text>
+  <rect x="116" y="468" width="230" height="52" rx="12" fill="#0284C7"/>
+  <text x="150" y="503" fill="#FFFFFF" font-family="sans-serif" font-size="24" font-weight="700">repaginate.app</text>
+</svg>
