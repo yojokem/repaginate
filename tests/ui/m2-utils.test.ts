@@ -107,6 +107,21 @@ describe('M3 — P2 wipe 입력 경합 방지 가드', () => {
     expect(block).toMatch(/finally\s*\{[\s\S]*textarea\.disabled\s*=\s*false/);
     expect(block).toMatch(/finally\s*\{[\s\S]*wipeBtn\.disabled\s*=\s*false/);
   });
+
+  it('15. [LOW-2] wipe 실패 시 직전 본문을 복원하고 #337 문구로 에러 토스트를 띄운다', () => {
+    const src = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
+    const start = src.indexOf("wipeBtn.addEventListener('click'");
+    expect(start).toBeGreaterThan(-1);
+    const block = src.slice(start, src.indexOf('\n  });', start) + 5);
+    expect(block).toMatch(/const previousText = textarea\.value/);
+    const catchIdx = block.indexOf('} catch');
+    const finallyIdx = block.indexOf('} finally');
+    expect(catchIdx).toBeGreaterThan(-1);
+    expect(finallyIdx).toBeGreaterThan(catchIdx);
+    const catchBlock = block.slice(catchIdx, finallyIdx);
+    expect(catchBlock).toMatch(/textarea\.value = previousText/);
+    expect(catchBlock).toContain('로컬 기록 삭제에 실패해 기존 내용을 복원했습니다.');
+  });
 });
 
 describe('M2 #300 — v0.1 무료 게이트(pro-modal) & 내장 샘플 3종 무결성', () => {

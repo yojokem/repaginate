@@ -325,6 +325,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     controller.dispose(); // 대기 중 디바운스·진행 중 컴파일 콜백의 seq 무효화
     workerClient.reset(); // 진행 중 컴파일 즉시 중단(P3: WORKER_RESET으로 watchdog 즉시 정리)
     // 115-클로드B P2: await 전에 편집기를 잠그고 비워 wipe 중 입력 경합을 막는다.
+    // 137-클로드 LOW-2: 삭제 실패 시 화면만 비는 상태를 막기 위해 직전 본문을 보관한다.
+    const previousText = textarea.value;
     textarea.disabled = true;
     wipeBtn.disabled = true;
     textarea.value = '';
@@ -339,7 +341,10 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       updateByteCounter();
       statusEl.textContent = '이 기기의 임시 기록을 모두 지웠습니다.';
     } catch {
-      showToast('STORAGE_QUOTA_EXCEEDED', '다른 Repaginate 탭을 닫은 뒤 다시 시도해 주세요.');
+      // 137-클로드 LOW-2 · 138-클로드B · #337 문구: 삭제 성공 오인을 막기 위해 직전 본문 복원 + 에러 토스트
+      textarea.value = previousText;
+      triggerCompile();
+      showToast('STORAGE_QUOTA_EXCEEDED', '로컬 기록 삭제에 실패해 기존 내용을 복원했습니다. 브라우저 저장소 권한을 확인한 뒤 다시 시도해 주세요.');
     } finally {
       textarea.disabled = false;
       wipeBtn.disabled = false;
