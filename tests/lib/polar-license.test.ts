@@ -27,18 +27,17 @@ function createMemoryStorage(): StorageLike {
 }
 
 describe('Plan A P-A5 + LOW-P1~P3 — Polar /validate (194-클로드B · 196-Gemini-Agent)', () => {
-  it('1. [LOW-P3] 정상 키 + 필수 organization_id + benefit_id + Polar-Version 2026-10 전송 및 키 원문 미저장', async () => {
+  it('1. [LOW-P3 · M-1] 기본 호출은 Polar-Version 커스텀 헤더 없이 organization_id·benefit_id만 전송하고, apiVersion 명시 시에만 헤더 포함', async () => {
     const storage = createMemoryStorage();
     let capturedBody: Record<string, unknown> | null = null;
-    let capturedVersion = '';
+    let capturedHeaders: Record<string, string> = {};
     const res = await validatePolarLicenseKey('ANYFORMAT-1234-5678', {
       organizationId: TEST_ORG_ID,
       benefitId: TEST_BENEFIT_ID,
       storage,
       now: BASE_NOW,
       fetchImpl: async (_url, init) => {
-        const headers = (init?.headers ?? {}) as Record<string, string>;
-        capturedVersion = headers['Polar-Version'] ?? '';
+        capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
         capturedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
         return {
           ok: true,
@@ -47,7 +46,8 @@ describe('Plan A P-A5 + LOW-P1~P3 — Polar /validate (194-클로드B · 196-Gem
         };
       },
     });
-    expect(capturedVersion).toBe(POLAR_API_VERSION);
+    expect(capturedHeaders).toEqual({ 'Content-Type': 'application/json' });
+    expect('Polar-Version' in capturedHeaders).toBe(false);
     expect(capturedBody).toEqual({
       key: 'ANYFORMAT-1234-5678',
       organization_id: TEST_ORG_ID,
@@ -56,6 +56,20 @@ describe('Plan A P-A5 + LOW-P1~P3 — Polar /validate (194-클로드B · 196-Gem
     expect(res).toEqual({ ok: true, active: true, reason: 'valid', keptCache: false });
     expect(readCachedLicense(storage, { now: BASE_NOW })).toEqual({ active: true, checkedAt: BASE_NOW });
     expect(storage.getItem(LICENSE_CACHE_KEY)).not.toContain('ANYFORMAT');
+
+    // Gate B OPTIONS 실측 허용 확인 후 명시 opt-in 경로
+    let optInVersion = '';
+    await validatePolarLicenseKey('OPTIN-KEY', {
+      organizationId: TEST_ORG_ID,
+      apiVersion: POLAR_API_VERSION,
+      storage,
+      now: BASE_NOW,
+      fetchImpl: async (_url, init) => {
+        optInVersion = ((init?.headers ?? {}) as Record<string, string>)['Polar-Version'] ?? '';
+        return { ok: true, status: 200, json: async () => ({ status: 'granted' }) };
+      },
+    });
+    expect(optInVersion).toBe(POLAR_API_VERSION);
   });
 
   it('2. [LOW-P3] organization_id 누락 또는 비-UUID 형식 → 네트워크 호출 0회 & 기존 유효 캐시 유지', async () => {

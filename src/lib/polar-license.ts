@@ -134,6 +134,8 @@ export async function validatePolarLicenseKey(
     organizationId?: string;
     benefitId?: string;
     endpoint?: string;
+    /** M-1 (202·203): 브라우저 CORS preflight 차단 방지를 위해 기본 미전송. Gate B OPTIONS 실측 허용 확인 후에만 명시 전달 */
+    apiVersion?: string;
     fetchImpl?: FetchLike;
     storage?: StorageLike | null;
     now?: number;
@@ -181,7 +183,8 @@ export async function validatePolarLicenseKey(
   }
 
   const endpoint = (opts.endpoint ?? env.VITE_POLAR_VALIDATE_ENDPOINT ?? '').trim() || POLAR_VALIDATE_ENDPOINT;
-  const dedupeKey = `${endpoint}|${orgId}|${benefitId}|${key}`;
+  const apiVersion = opts.apiVersion?.trim() ?? '';
+  const dedupeKey = `${endpoint}|${orgId}|${benefitId}|${apiVersion}|${key}`;
   const existing = inFlightValidations.get(dedupeKey);
   if (existing) {
     return existing;
@@ -195,14 +198,18 @@ export async function validatePolarLicenseKey(
     body.benefit_id = benefitId;
   }
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (apiVersion) {
+    headers['Polar-Version'] = apiVersion;
+  }
+
   const requestPromise = (async (): Promise<LicenseValidationResult> => {
     try {
       const res = await fetchImpl(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Polar-Version': POLAR_API_VERSION,
-        },
+        headers,
         body: JSON.stringify(body),
       });
 
