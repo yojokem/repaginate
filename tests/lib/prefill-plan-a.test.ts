@@ -186,5 +186,7 @@ describe('Plan A P-A3 & P-A4 — analytics reddit/prefill & Pro $29 SSOT', () =>
       }
       expect(resolveLicenseFeedback('missing_org_id', locale)).toContain('support@repaginate.app');
     }
+    expect(resolveLicenseFeedback('network_error', 'ko')).toContain('이미 활성화했다면');
+    expect(resolveLicenseFeedback('schema_error', 'ko')).toContain('이미 활성화했다면');
   });
 });

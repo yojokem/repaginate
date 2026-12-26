@@ -1,7 +1,7 @@
 /**
  * 151-클로드B P-B1 · 180-Muse M-4 P-A5 · 194-클로드B LOW-P1~P3 · 196-Gemini-Agent (Polar API 2026-10):
  * Polar License Keys /validate 단일 호출 검증 모듈.
- * - LOW-P3: Customer Portal /validate 호출 시 organization_id(UUID) 필수 포함 + Polar-Version: 2026-10 + 선택 benefit_id.
+ * - LOW-P3 · M-1: Customer Portal /validate 호출 시 organization_id(UUID) 필수 포함 + 선택 benefit_id · Polar-Version은 기본 미전송(Gate B OPTIONS 확인 후 opts.apiVersion 명시 시에만 전송).
  * - LOW-P1: 404/400만 접근 차단 확정. 429/408/5xx/네트워크 단절/422는 기존 유효 캐시 보존.
  * - LOW-P2: {active, checkedAt} TTL 만료 및 NaN/음수/미래 시각 손상 캐시 fail-safe 무효화.
  * - Rate Limit 방어(비인증 3 req/sec): 동일 요청 단일 in-flight 디듀프.

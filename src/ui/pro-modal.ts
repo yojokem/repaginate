@@ -59,8 +59,8 @@ export const PRO_LICENSE_STATUS_COPY: Record<ProLocale, Record<LicenseValidateRe
     empty: '라이선스 키를 입력해 주세요.',
     missing_org_id: '현재 라이선스 확인 설정을 준비 중입니다. 잠시 후 다시 시도하거나 support@repaginate.app으로 문의해 주세요.',
     invalid: '유효하지 않은 라이선스 키입니다. 구매 확인 메일의 키를 다시 확인해 주세요.',
-    network_error: '일시적인 연결 오류가 발생했습니다. 기존 활성화 상태는 유지되며 잠시 후 다시 시도해 주세요.',
-    schema_error: '라이선스 응답을 확인하지 못했습니다. 기존 활성화 상태는 유지되며 support@repaginate.app으로 문의해 주세요.',
+    network_error: '일시적인 연결 오류가 발생했습니다. 이미 활성화했다면 그 상태는 그대로 유지됩니다. 잠시 후 다시 시도해 주세요.',
+    schema_error: '라이선스 응답을 확인하지 못했습니다. 이미 활성화했다면 그 상태는 그대로 유지됩니다. support@repaginate.app으로 문의해 주세요.',
   },
   en: {
     valid: 'Repaginate Pro is now active.',
@@ -127,6 +127,9 @@ export function createProModal(opts: {
       const reason: LicenseValidateReason = typeof outcome === 'boolean' ? (outcome ? 'valid' : 'invalid') : outcome.reason;
       statusNote.textContent = resolveLicenseFeedback(reason, opts.locale);
       if (ok) dialog.close();
+    } catch {
+      // LOW-D2 (221·222): onActivateKey reject 시 미처리 예외 방지 및 안전한 연결 오류 안내 표시
+      statusNote.textContent = resolveLicenseFeedback('network_error', opts.locale);
     } finally {
       activateBtn.disabled = false;
     }
