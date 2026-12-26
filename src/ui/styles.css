@@ -13,6 +13,8 @@ html, body { margin: 0; height: 100%; background: var(--rp-bg); color: var(--rp-
 
 .rp-shell { display: flex; flex-direction: column; height: 100dvh; }
 .rp-iab-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; background: #fef3c7; color: #78350f; font-size: 13px; border-bottom: 1px solid #fcd34d; }
+.rp-iab-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rp-iab-actions button { padding: 3px 8px; border: 1px solid #d97706; border-radius: 4px; background: #fffbeb; color: #78350f; font-size: 12px; cursor: pointer; }
 
 .rp-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 48px; padding: 6px 12px; background: var(--rp-surface); border-bottom: 1px solid var(--rp-border); }
 .rp-toolbar button { padding: 6px 10px; border: 1px solid var(--rp-border); border-radius: 6px; background: var(--rp-surface); color: var(--rp-text); font-size: 13px; cursor: pointer; }

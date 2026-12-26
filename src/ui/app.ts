@@ -7,9 +7,17 @@ import { buildTypstPreamble } from '../templates/presets';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
 import { TypstWorkerClient, type CompileResult } from '../worker/client';
 import { SAMPLE_DOCS } from '../data/samples';
-import { buildPdfFilename, detectMobileEnv, triggerPdfExport } from '../lib/mobile-env';
-import { resolveFeatureGate } from './pro-modal';
-import { trackEvent, toByteBucket, resolveSourceChannel } from '../lib/analytics';
+import {
+  buildInAppGuidance,
+  buildPdfFilename,
+  copyShareableUrl,
+  detectMobileEnv,
+  exportPdfWithFallback,
+} from '../lib/mobile-env';
+import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
+import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
+import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
+import { trackEvent, toByteBucket } from '../lib/analytics';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -54,9 +62,19 @@ function asErrorCode(err: unknown): ErrorCode {
 
 export async function mountRepaginateApp(root: HTMLElement): Promise<() => void> {
   const env = detectMobileEnv();
-  const gate = resolveFeatureGate(false); // v0.1: 무료 단일 버전
-  const sourceChannel = resolveSourceChannel(); // #331: ?src= 유입 채널 4종 화이트리스트
+  const cachedLicense = readCachedLicense();
+  let gate = resolveFeatureGate(cachedLicense?.active === true); // v0.1: ENABLE_PRO_UI=false → 무료 단일 버전
+  const prefill = resolvePrefillTarget(typeof location !== 'undefined' ? location.search : '');
+  const sourceChannel = prefill.src; // #331 + 180 P-A3: ?src= 유입 채널 5종 화이트리스트
   const workerClient = new TypstWorkerClient();
+
+  // 186 B-2 · 187 §3: Polar Success URL checkout_id가 URL/Referrer/히스토리에 남지 않도록 즉시 제거(preset·sample·src는 보존)
+  if (prefill.hasCheckoutId && typeof location !== 'undefined' && typeof history !== 'undefined') {
+    const cleanPath = stripCheckoutIdFromUrl(location.href);
+    if (cleanPath) {
+      history.replaceState(null, '', cleanPath);
+    }
+  }
 
   let preset: PresetId = '2col';
   let latestPdf: Uint8Array | null = null;
@@ -65,24 +83,38 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   let wipeGeneration = 0; // 112-클로드B R2: wipe 클릭 시 증가 → 이전 세대 컴파일 콜백·초안 저장 무시
   let scheduledGen = 0;
   let pasteInputTracked = false;
-  let userInteracted = false; // IndexedDB 초안 복원이 사용자 조작(단축키·샘플·입력)을 덮어쓰지 않도록 가드
+  let userInteracted = false; // IndexedDB 초안 복원이 사용자 조작(단축키·샘플·프리필·입력)을 덮어쓰지 않도록 가드
 
   root.replaceChildren();
   const shell = document.createElement('div');
   shell.className = 'rp-shell';
 
-  // 1) 모바일 인앱 브라우저 1줄 배너 (#272)
+  // 1) 모바일 인앱 브라우저 1줄 배너 (#272 · 180 P-A2: 앱별 안내 문구 + 링크 복사 버튼)
   if (env.isInAppBrowser) {
     const banner = document.createElement('div');
     banner.className = 'rp-iab-banner';
     banner.setAttribute('role', 'note');
-    banner.textContent = '인앱 브라우저에서는 PDF 저장이 제한될 수 있어요. 우측 상단 ⋯ → Safari/Chrome으로 열어 주세요.';
+    const guidance = document.createElement('span');
+    guidance.textContent = buildInAppGuidance(env);
+    const actions = document.createElement('span');
+    actions.className = 'rp-iab-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.textContent = '링크 복사';
+    copyBtn.addEventListener('click', async () => {
+      const ok = await copyShareableUrl();
+      copyBtn.textContent = ok ? '복사됨' : '복사 실패';
+      setTimeout(() => {
+        copyBtn.textContent = '링크 복사';
+      }, 2_000);
+    });
     const close = document.createElement('button');
     close.type = 'button';
     close.setAttribute('aria-label', '배너 닫기');
     close.textContent = '×';
     close.addEventListener('click', () => banner.remove());
-    banner.appendChild(close);
+    actions.append(copyBtn, close);
+    banner.append(guidance, actions);
     shell.appendChild(banner);
   }
 
@@ -118,7 +150,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       syncPresetButtons();
       textarea.value = s.markdown;
       triggerCompile();
-      trackEvent('sample_load', { preset: s.id, src: sourceChannel });
+      trackEvent('sample_load', { preset: s.id, via: 'button', sample: s.slug, src: sourceChannel });
     });
     sampleGroup.appendChild(btn);
   }
@@ -278,9 +310,36 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     trackEvent('preset_change', { preset: next, src: sourceChannel });
   }
 
+  const proModal = createProModal({
+    locale: 'ko',
+    checkoutUrl: POLAR_PRO_CHECKOUT_URL,
+    onCheckoutOpen: () => {
+      trackEvent('checkout_open', { src: sourceChannel });
+    },
+    onActivateKey: async (rawKey) => {
+      const res = await validatePolarLicenseKey(rawKey);
+      if (res.active) {
+        gate = resolveFeatureGate(true);
+        triggerCompile();
+      }
+      return res.ok;
+    },
+  });
+
+  if (gate.showUpgradeCta) {
+    const proBtn = document.createElement('button');
+    proBtn.type = 'button';
+    proBtn.textContent = 'Pro ($29)';
+    proBtn.addEventListener('click', () => {
+      trackEvent('pro_cta_click', { src: sourceChannel });
+      proModal.open();
+    });
+    header.insertBefore(proBtn, exportPdfBtn);
+  }
+
   function doExportPdf(): void {
     if (!latestPdf) return;
-    triggerPdfExport(latestPdf, buildPdfFilename(textarea.value, preset), env);
+    void exportPdfWithFallback(latestPdf, buildPdfFilename(textarea.value, preset), env);
     trackEvent('pdf_export_done', {
       preset,
       byteBucket: toByteBucket(ENCODER.encode(normalizePaste(textarea.value)).byteLength),
@@ -371,17 +430,31 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     }
   };
 
-  // 초기 상태: 첫 3초 샘플(#240/#273)을 즉시 렌더하고, IndexedDB 초안은 사용자 조작 전에만 복원한다.
-  // (#314 R1: load 이벤트 직후 Alt+숫자 전환이 초안 복원 콜백에 덮여 사라지는 경합 방지)
-  preset = SAMPLE_DOCS[0].id;
-  textarea.value = SAMPLE_DOCS[0].markdown;
+  // 초기 상태: 180 P-A1 샘플 프리필 쿼리(?preset=&sample=&src=)가 있으면 우선 적용하고, 없으면 첫 3초 샘플(#240/#273)을 렌더한다.
+  // (#314 R1: load 이벤트 직후 Alt+숫자 전환이나 프리필 진입이 초안 복원 콜백에 덮여 사라지는 경합 방지)
+  const prefillApplied = prefill.sampleDoc !== null;
+  if (prefill.sampleDoc) {
+    preset = prefill.preset ?? prefill.sampleDoc.id;
+    textarea.value = prefill.sampleDoc.markdown;
+  } else {
+    preset = prefill.preset ?? SAMPLE_DOCS[0].id;
+    textarea.value = SAMPLE_DOCS[0].markdown;
+  }
   syncPresetButtons();
   triggerCompile();
   trackEvent('page_view', { src: sourceChannel });
+  if (prefill.sampleDoc) {
+    trackEvent('sample_load', {
+      preset,
+      via: 'prefill',
+      sample: prefill.sampleDoc.slug,
+      src: sourceChannel,
+    });
+  }
   window.addEventListener('keydown', onKeyDown);
 
   const saved = await loadDraft();
-  if (!userInteracted && saved && saved.markdown.trim()) {
+  if (!userInteracted && !prefillApplied && saved && saved.markdown.trim()) {
     preset = saved.preset;
     textarea.value = saved.markdown;
     syncPresetButtons();
@@ -392,6 +465,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     window.removeEventListener('keydown', onKeyDown);
     if (draftTimer) clearTimeout(draftTimer);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
+    proModal.destroy();
     controller.dispose();
     workerClient.reset();
   };

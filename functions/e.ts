@@ -1,5 +1,5 @@
 // Cloudflare Pages Function — POST /e (Same-Origin Cookieless Zero-PII Funnel)
-// 17-2 #312 정본 + #331 유입 src 4종 화이트리스트(reels·dm·hn·direct, 임의 문자열은 other) 정합.
+// 17-2 #312 정본 + #331 + 180 P-A3 유입 src 5종(reels·dm·hn·reddit·direct, 임의 문자열은 other) 및 sample_load 속성(via·sample) 정합.
 const ALLOWED_EVENTS = new Set([
   'page_view',
   'sample_load',
@@ -7,12 +7,16 @@ const ALLOWED_EVENTS = new Set([
   'preset_change',
   'pdf_export_done',
   'rpage_save',
+  'pro_cta_click',
+  'checkout_open',
 ]);
 const ALLOWED_PRESETS = new Set(['2col', 'outline', 'report']);
 const ALLOWED_BYTES = new Set(['<4k', '4k-16k', '16k-64k']);
 const ALLOWED_MS = new Set(['<300', '300-1000', '>1000']);
-// #331: ?src= 유입 채널 고정 화이트리스트 4종. 임의 문자열(이메일·ID 등 PII 포함)은 other로 정규화해 원문 기록 0.
-const ALLOWED_SRC = new Set(['reels', 'dm', 'hn', 'direct']);
+// #331 + 180 P-A3: ?src= 유입 채널 고정 화이트리스트 5종. 임의 문자열(이메일·ID 등 PII 포함)은 other로 정규화해 원문 기록 0.
+const ALLOWED_SRC = new Set(['reels', 'dm', 'hn', 'reddit', 'direct']);
+const ALLOWED_VIA = new Set(['prefill', 'button']);
+const ALLOWED_SAMPLE = new Set(['cheatsheet', 'minutes', 'report']);
 
 interface AnalyticsEngineDataset {
   writeDataPoint(point: { blobs?: string[]; indexes?: string[] }): void;
@@ -35,11 +39,14 @@ export const onRequestPost = async (ctx: { request: Request; env: Env }): Promis
     const msBucket = typeof data.msBucket === 'string' && ALLOWED_MS.has(data.msBucket) ? data.msBucket : '';
     const rawSrc = typeof data.src === 'string' ? data.src.trim().toLowerCase() : '';
     const src = rawSrc === '' ? 'direct' : ALLOWED_SRC.has(rawSrc) ? rawSrc : 'other';
+    const via = typeof data.via === 'string' && ALLOWED_VIA.has(data.via) ? data.via : '';
+    const sample = typeof data.sample === 'string' && ALLOWED_SAMPLE.has(data.sample) ? data.sample : '';
 
-    // IP·UA·쿠키 미수집 — 허용 필드(이벤트·프리셋·바이트·시간·유입채널)만 집계
+    // IP·UA·쿠키 미수집 — 허용 필드만 집계 (via·sample 미포함 이벤트는 기존 5-튜플 유지)
     if (ctx.env.FUNNEL_AE) {
+      const blobs = via || sample ? [ev, preset, byteBucket, msBucket, src, via, sample] : [ev, preset, byteBucket, msBucket, src];
       ctx.env.FUNNEL_AE.writeDataPoint({
-        blobs: [ev, preset, byteBucket, msBucket, src],
+        blobs,
         indexes: [ev],
       });
     }

@@ -3,6 +3,10 @@ export type ProLocale = 'ko' | 'en';
 // Phase 1 / v0.1(1/5)은 전 기능 무료 단일 버전 — v0.2(1/19)에서만 true 전환
 export const ENABLE_PRO_UI = false;
 
+// 181 §2-2 · 182 §2-2 확정 SSOT Checkout Link (Repaginate Pro Main, $29 1회성)
+export const POLAR_PRO_CHECKOUT_URL =
+  'https://buy.polar.sh/polar_cl_Fy1x0v2HFUqcDZt5hXCX2l3ZCofaiOXmN5RTD1YMASH';
+
 export interface FeatureGate {
   isPro: boolean;
   showUpgradeCta: boolean;
@@ -15,29 +19,32 @@ export function resolveFeatureGate(isPro: boolean, enableProUi = ENABLE_PRO_UI):
   };
 }
 
+// 165 §1-4 · 186 B-3 · 187 §3 · 190 §1·§2 SSOT 정본 (단일가 $29 · "100%" 및 "Pro 프리셋" 금지)
 export const PRO_MODAL_COPY: Record<
   ProLocale,
   { title: string; bullets: readonly string[]; cta: string; keyLabel: string; close: string }
 > = {
   ko: {
-    title: '월 구독 없이 한 번 결제로 클린 A4 PDF',
+    title: 'Repaginate Pro ($29 한 번 결제)',
     bullets: [
-      '하단 Repaginate 표기 제거 (제출·인쇄용)',
-      '100% 브라우저 로컬 처리 (원문 외부 전송 0)',
-      '구매일로부터 14일 이내 전액 환불 (접수 후 48시간 이내 처리)',
+      'PDF 하단 Repaginate 표기 제거',
+      'v0.x 기간 추가 템플릿 팩 포함 (v0.2 1/19 예정)',
+      '원문은 브라우저 안에서 처리하며 서버로 보내지 않습니다',
+      '구매 후 14일 이내 이유 없이 전액 환불 (영업일 기준 48시간 이내 답변)',
     ],
-    cta: 'Pro 평생 이용권 구매 ($25~$29)',
+    cta: 'Repaginate Pro 구매 ($29 1회성)',
     keyLabel: '이미 라이선스 키가 있나요?',
     close: '닫기',
   },
   en: {
-    title: 'One-time payment. Zero subscription. Print-ready A4.',
+    title: 'Repaginate Pro ($29, one-time)',
     bullets: [
-      'Remove subtle footer mark for clean handouts',
-      '100% local in-browser WASM (zero uploads)',
-      '14-day full refund (processed within 48h)',
+      'Removes the Repaginate footer mark',
+      'Includes template packs added during v0.x (planned from v0.2, Jan 19)',
+      'Your text is processed in your browser and is not uploaded.',
+      'Full refund within 14 days, no questions asked',
     ],
-    cta: 'Get Lifetime Pro ($25–$29)',
+    cta: 'Get Repaginate Pro ($29 one-time)',
     keyLabel: 'Already have a license key?',
     close: 'Close',
   },
@@ -45,8 +52,9 @@ export const PRO_MODAL_COPY: Record<
 
 export function createProModal(opts: {
   locale: ProLocale;
-  checkoutUrl: string;
+  checkoutUrl?: string;
   onActivateKey: (rawKey: string) => Promise<boolean>;
+  onCheckoutOpen?: () => void;
 }): { open: () => void; close: () => void; destroy: () => void } {
   if (!ENABLE_PRO_UI) {
     return { open: () => {}, close: () => {}, destroy: () => {} };
@@ -65,10 +73,13 @@ export function createProModal(opts: {
     list.appendChild(li);
   }
   const buyLink = document.createElement('a');
-  buyLink.href = opts.checkoutUrl;
+  buyLink.href = opts.checkoutUrl ?? POLAR_PRO_CHECKOUT_URL;
   buyLink.target = '_blank';
   buyLink.rel = 'noopener noreferrer';
   buyLink.textContent = copy.cta;
+  buyLink.addEventListener('click', () => {
+    opts.onCheckoutOpen?.();
+  });
 
   const keyInput = document.createElement('input');
   keyInput.type = 'text';

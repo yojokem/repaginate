@@ -1,4 +1,5 @@
 import type { PresetId } from './rpage-io';
+import type { SampleSlug } from '../data/samples';
 
 export type FunnelEvent =
   | 'page_view'
@@ -6,21 +7,27 @@ export type FunnelEvent =
   | 'paste_input'
   | 'preset_change'
   | 'pdf_export_done'
-  | 'rpage_save';
+  | 'rpage_save'
+  | 'pro_cta_click'
+  | 'checkout_open';
 
 export type ByteBucket = '<4k' | '4k-16k' | '16k-64k';
 export type MsBucket = '<300' | '300-1000' | '>1000';
+export type SampleVia = 'prefill' | 'button';
 
-// 17-2 #331: ?src= 유입 채널 화이트리스트 4종. 임의 문자열은 other로 정규화(PII·사용자 ID 원문 전송 금지).
-export const SOURCE_CHANNELS = ['reels', 'dm', 'hn', 'direct'] as const;
+// 17-2 #331 + 180 P-A3: ?src= 유입 채널 화이트리스트 5종(reddit 추가). 임의 문자열은 other로 정규화(PII·사용자 ID 원문 전송 금지).
+export const SOURCE_CHANNELS = ['reels', 'dm', 'hn', 'reddit', 'direct'] as const;
 export type SourceChannel = (typeof SOURCE_CHANNELS)[number] | 'other';
 const ALLOWED_SOURCE_CHANNELS = new Set<string>(SOURCE_CHANNELS);
+const ALLOWED_SAMPLE_SLUGS = new Set<string>(['cheatsheet', 'minutes', 'report']);
 
 export interface SafeProps {
   preset?: PresetId;
   byteBucket?: ByteBucket;
   msBucket?: MsBucket;
   src?: SourceChannel;
+  via?: SampleVia;
+  sample?: SampleSlug;
 }
 
 export interface AnalyticsPayload {
@@ -29,6 +36,8 @@ export interface AnalyticsPayload {
   byteBucket?: ByteBucket;
   msBucket?: MsBucket;
   src?: SourceChannel;
+  via?: SampleVia;
+  sample?: SampleSlug;
 }
 
 export function normalizeSourceChannel(raw: string | null | undefined): SourceChannel {
@@ -72,6 +81,12 @@ export function buildSafePayload(ev: FunnelEvent, props?: SafeProps): AnalyticsP
   }
   if (props?.src) {
     out.src = normalizeSourceChannel(props.src);
+  }
+  if (props?.via === 'prefill' || props?.via === 'button') {
+    out.via = props.via;
+  }
+  if (typeof props?.sample === 'string' && ALLOWED_SAMPLE_SLUGS.has(props.sample)) {
+    out.sample = props.sample as SampleSlug;
   }
   return out;
 }

@@ -1,7 +1,11 @@
 import type { PresetId } from '../lib/rpage-io';
 
+export const SAMPLE_SLUGS = ['cheatsheet', 'minutes', 'report'] as const;
+export type SampleSlug = (typeof SAMPLE_SLUGS)[number];
+
 export interface SampleDoc {
   id: PresetId;
+  slug: SampleSlug;
   label: string;
   markdown: string;
 }
@@ -9,6 +13,7 @@ export interface SampleDoc {
 export const SAMPLE_DOCS: readonly SampleDoc[] = [
   {
     id: '2col',
+    slug: 'cheatsheet',
     label: '2단 핵심 요약',
     markdown: `# HTTP & REST 핵심 치트시트
 
@@ -30,6 +35,7 @@ export const SAMPLE_DOCS: readonly SampleDoc[] = [
   },
   {
     id: 'outline',
+    slug: 'minutes',
     label: '노션 회의록 개조식',
     markdown: `# 주간 제품 스프린트 회의록
 
@@ -47,6 +53,7 @@ export const SAMPLE_DOCS: readonly SampleDoc[] = [
   },
   {
     id: 'report',
+    slug: 'report',
     label: 'A4 정리 리포트',
     markdown: `# 클라이언트 로컬 처리 방식 도입 검토
 
@@ -64,3 +71,7 @@ export const SAMPLE_DOCS: readonly SampleDoc[] = [
 초기 1인 운영 단계에서는 브라우저 로컬(WASM) 방식으로 **고정비 $0**과 **원문 무전송 신뢰성**을 동시에 확보합니다.`,
   },
 ];
+
+export function findSampleBySlug(slug: SampleSlug): SampleDoc | undefined {
+  return SAMPLE_DOCS.find((doc) => doc.slug === slug);
+}
