@@ -8,7 +8,7 @@ import {
   detectMobileEnv,
   exportPdfWithFallback,
 } from '../../src/lib/mobile-env';
-import { POLAR_PRO_CHECKOUT_URL, PRO_MODAL_COPY } from '../../src/ui/pro-modal';
+import { POLAR_PRO_CHECKOUT_URL, PRO_MODAL_COPY, resolveLicenseFeedback } from '../../src/ui/pro-modal';
 import { onRequestPost } from '../../functions/e';
 
 describe('Plan A P-A1 — sample prefill query parsing & Zero-PII F-2', () => {
@@ -174,5 +174,17 @@ describe('Plan A P-A3 & P-A4 — analytics reddit/prefill & Pro $29 SSOT', () =>
     expect(terms).toContain('id="refund"');
     expect(terms).not.toMatch(/Pro 프리셋|Pro presets/i);
     expect(terms).not.toContain('100%');
+  });
+
+  it('10. [208 §3] 라이선스 검증 상태 안내 UX(missing_org_id 포함): 내부 변수명·금지어 노출 0, support@ 안내 포함', () => {
+    const reasons = ['valid', 'empty', 'missing_org_id', 'invalid', 'network_error', 'schema_error'] as const;
+    for (const locale of ['ko', 'en'] as const) {
+      for (const reason of reasons) {
+        const msg = resolveLicenseFeedback(reason, locale);
+        expect(msg.length).toBeGreaterThan(10);
+        expect(msg).not.toMatch(/VITE_POLAR|ORG_ID|100%|—|Pro 프리셋/i);
+      }
+      expect(resolveLicenseFeedback('missing_org_id', locale)).toContain('support@repaginate.app');
+    }
   });
 });

@@ -1,3 +1,5 @@
+import type { LicenseValidateReason, LicenseValidationResult } from '../lib/polar-license';
+
 export type ProLocale = 'ko' | 'en';
 
 // Phase 1 / v0.1(1/5)은 전 기능 무료 단일 버전 — v0.2(1/19)에서만 true 전환
@@ -50,10 +52,34 @@ export const PRO_MODAL_COPY: Record<
   },
 };
 
+// 208 §3: VITE_POLAR_ORG_ID 누락(missing_org_id) 포함 라이선스 검증 상태 안전 안내 (내부 변수명·스택·키 원문 노출 0)
+export const PRO_LICENSE_STATUS_COPY: Record<ProLocale, Record<LicenseValidateReason, string>> = {
+  ko: {
+    valid: 'Repaginate Pro가 활성화되었습니다.',
+    empty: '라이선스 키를 입력해 주세요.',
+    missing_org_id: '현재 라이선스 확인 설정을 준비 중입니다. 잠시 후 다시 시도하거나 support@repaginate.app으로 문의해 주세요.',
+    invalid: '유효하지 않은 라이선스 키입니다. 구매 확인 메일의 키를 다시 확인해 주세요.',
+    network_error: '일시적인 연결 오류가 발생했습니다. 기존 활성화 상태는 유지되며 잠시 후 다시 시도해 주세요.',
+    schema_error: '라이선스 응답을 확인하지 못했습니다. 기존 활성화 상태는 유지되며 support@repaginate.app으로 문의해 주세요.',
+  },
+  en: {
+    valid: 'Repaginate Pro is now active.',
+    empty: 'Please enter your license key.',
+    missing_org_id: 'License verification is being configured. Please try again later or contact support@repaginate.app.',
+    invalid: 'That license key is not valid. Please check your purchase confirmation email.',
+    network_error: 'Temporary connection error. Any active license stays cached; please try again shortly.',
+    schema_error: 'Could not read the license response. Any active license stays cached; please contact support@repaginate.app.',
+  },
+};
+
+export function resolveLicenseFeedback(reason: LicenseValidateReason, locale: ProLocale = 'ko'): string {
+  return PRO_LICENSE_STATUS_COPY[locale][reason];
+}
+
 export function createProModal(opts: {
   locale: ProLocale;
   checkoutUrl?: string;
-  onActivateKey: (rawKey: string) => Promise<boolean>;
+  onActivateKey: (rawKey: string) => Promise<boolean | LicenseValidationResult>;
   onCheckoutOpen?: () => void;
 }): { open: () => void; close: () => void; destroy: () => void } {
   if (!ENABLE_PRO_UI) {
@@ -84,12 +110,26 @@ export function createProModal(opts: {
   const keyInput = document.createElement('input');
   keyInput.type = 'text';
   keyInput.placeholder = copy.keyLabel;
+  const statusNote = document.createElement('p');
+  statusNote.className = 'rp-pro-status';
+  statusNote.setAttribute('role', 'status');
+  statusNote.setAttribute('aria-live', 'polite');
+
   const activateBtn = document.createElement('button');
   activateBtn.type = 'button';
   activateBtn.textContent = 'OK';
   activateBtn.addEventListener('click', async () => {
-    const ok = await opts.onActivateKey(keyInput.value);
-    if (ok) dialog.close();
+    activateBtn.disabled = true;
+    statusNote.textContent = '';
+    try {
+      const outcome = await opts.onActivateKey(keyInput.value);
+      const ok = typeof outcome === 'boolean' ? outcome : outcome.ok;
+      const reason: LicenseValidateReason = typeof outcome === 'boolean' ? (outcome ? 'valid' : 'invalid') : outcome.reason;
+      statusNote.textContent = resolveLicenseFeedback(reason, opts.locale);
+      if (ok) dialog.close();
+    } finally {
+      activateBtn.disabled = false;
+    }
   });
 
   const closeBtn = document.createElement('button');
@@ -97,7 +137,7 @@ export function createProModal(opts: {
   closeBtn.textContent = copy.close;
   closeBtn.addEventListener('click', () => dialog.close());
 
-  dialog.append(heading, list, buyLink, keyInput, activateBtn, closeBtn);
+  dialog.append(heading, list, buyLink, keyInput, activateBtn, statusNote, closeBtn);
   document.body.appendChild(dialog);
   return {
     open: () => dialog.showModal(),

@@ -322,7 +322,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         gate = resolveFeatureGate(true);
         triggerCompile();
       }
-      return res.ok;
+      return res;
     },
   });
 
