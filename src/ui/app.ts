@@ -132,8 +132,24 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   // 2) 상단 48px 단일 툴바 (브랜드·프리셋3·샘플·.rpage·PDF 저장 / 인앱 차단 시 외부 브라우저 유도)
   const header = document.createElement('header');
   header.className = 'rp-toolbar';
-  const brand = document.createElement('strong');
-  brand.textContent = 'Repaginate';
+  const brand = document.createElement('a');
+  brand.href = '/';
+  brand.className = 'rp-brand-link';
+  brand.setAttribute('aria-label', 'Repaginate');
+  const brandPic = document.createElement('picture');
+  const brandDarkSrc = document.createElement('source');
+  brandDarkSrc.srcset = '/brand/Repaginate-mark-C2-light.svg';
+  brandDarkSrc.media = '(prefers-color-scheme: dark)';
+  const brandImg = document.createElement('img');
+  brandImg.src = '/brand/Repaginate-mark-C2.svg';
+  brandImg.alt = '';
+  brandImg.width = 22;
+  brandImg.height = 22;
+  brandImg.setAttribute('aria-hidden', 'true');
+  brandPic.append(brandDarkSrc, brandImg);
+  const brandLabel = document.createElement('span');
+  brandLabel.textContent = 'Repaginate';
+  brand.append(brandPic, brandLabel);
 
   const presetGroup = document.createElement('div');
   presetGroup.setAttribute('role', 'group');

@@ -16,5 +16,11 @@ Repaginate — Third-Party Software & Font Notices
    - Upstream: https://github.com/typst/typst, https://github.com/myriad-dreamin/typst.ts
    - License: Apache License 2.0 (Apache-2.0)
 
+4. Noto Serif & Noto Serif Display (brand mark and wordmark SVG vector outlines)
+   - Upstream: Google Noto Fonts (https://github.com/notofonts/latin-greek-cyrillic)
+   - License: SIL Open Font License 1.1 (OFL-1.1) — Copyright The Noto Project Authors.
+   - Note: Converted to static SVG vector path outlines for the Repaginate brand mark and wordmark;
+     no font files from Noto Serif are redistributed or sold standalone.
+
 (The remaining front-end dependencies (MIT / Apache-2.0 etc.) in package.json are appended here
 by the build-time notices script before release.)

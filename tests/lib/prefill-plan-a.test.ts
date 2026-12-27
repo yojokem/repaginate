@@ -162,12 +162,14 @@ describe('Plan A P-A3 & P-A4 — analytics reddit/prefill & Pro $29 SSOT', () =>
     expect(allCopy).not.toMatch(/\$25|100%|Pro 프리셋|Pro presets/i);
   });
 
-  it('9. index.html · public/terms.html 정적 대조 (186 B-4 · 187 §1·§5 · 190 §1·§2)', () => {
+  it('9. index.html · public/terms.html 정적 대조 (186 B-4 · 187 §1·§5 · 235 C-1 · 237 §3)', () => {
     const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
     expect(html).not.toContain('—');
     expect(html).not.toContain('1초 만에');
     expect(html).not.toContain('100%');
-    expect(html).toContain('content="#14140f"');
+    expect(html).not.toMatch(/\bclean\b/i);
+    expect(html).toContain('content="#FAF8F3" media="(prefers-color-scheme: light)"');
+    expect(html).toContain('content="#141412" media="(prefers-color-scheme: dark)"');
     expect(html).toContain('Your text is processed in your browser and is not uploaded.');
 
     const terms = readFileSync(new URL('../../public/terms.html', import.meta.url), 'utf8');
