@@ -12,6 +12,25 @@ export interface MobileEnv {
 
 export type PdfExportOutcome = 'web_share' | 'cancelled' | 'window_open' | 'download';
 
+export type PdfToolbarMode =
+  | 'blob_download'
+  | 'ios_preview_or_share'
+  | 'inapp_web_share'
+  | 'inapp_external_open';
+
+export interface InAppUiPolicy {
+  /** 인앱 WebView 상단 외부 브라우저(Safari/Chrome) 열기 안내 배너 노출 여부 (#468 · #471) */
+  showExternalOpenBanner: boolean;
+  /** Clipboard readText 커스텀 버튼 노출 여부 (#471: 2중 팝업·NotAllowedError 차단, 항상 false) */
+  showClipboardReadButton: false;
+  /** 인앱 WebView Blob <a download> 차단 환경에서 직접 다운로드 버튼을 숨길지 여부 (#468 · 231 AC-2) */
+  hideDirectBlobDownloadBtn: boolean;
+  /** 툴바 주 액션 모드 */
+  pdfToolbarMode: PdfToolbarMode;
+  /** 툴바 주 액션 버튼 라벨 */
+  pdfButtonLabel: string;
+}
+
 const RESERVED_WIN_RE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 
 function detectInAppName(ua: string): InAppBrowserName | null {
@@ -33,18 +52,80 @@ export function detectMobileEnv(ua = typeof navigator !== 'undefined' ? navigato
   return { isInAppBrowser, isIOS, isAndroid, inAppName };
 }
 
+export function canSharePdfFiles(
+  nav: {
+    canShare?: (data: { files?: File[] }) => boolean;
+    share?: (data: { files?: File[]; title?: string }) => Promise<void>;
+  } | null = typeof navigator !== 'undefined' ? navigator : null,
+): boolean {
+  if (!nav || typeof nav.canShare !== 'function' || typeof nav.share !== 'function' || typeof File !== 'function') {
+    return false;
+  }
+  try {
+    const probe = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], 'probe.pdf', {
+      type: 'application/pdf',
+    });
+    return nav.canShare({ files: [probe] }) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 17-3 #468 · #471 · 231-피클 AC-2:
+ * 브라우저/WebView 환경별 외부 열기 배너 · readText 버튼(항상 숨김) · Blob PDF 직접 다운로드 버튼 가시성 정책.
+ */
+export function resolveInAppUiPolicy(
+  env: MobileEnv,
+  nav: {
+    canShare?: (data: { files?: File[] }) => boolean;
+    share?: (data: { files?: File[]; title?: string }) => Promise<void>;
+  } | null = typeof navigator !== 'undefined' ? navigator : null,
+): InAppUiPolicy {
+  if (!env.isInAppBrowser) {
+    return {
+      showExternalOpenBanner: false,
+      showClipboardReadButton: false,
+      hideDirectBlobDownloadBtn: false,
+      pdfToolbarMode: env.isIOS ? 'ios_preview_or_share' : 'blob_download',
+      pdfButtonLabel: 'PDF 저장',
+    };
+  }
+
+  const shareSupported = canSharePdfFiles(nav);
+  if (shareSupported) {
+    return {
+      showExternalOpenBanner: true,
+      showClipboardReadButton: false,
+      hideDirectBlobDownloadBtn: true,
+      pdfToolbarMode: 'inapp_web_share',
+      pdfButtonLabel: 'PDF 공유·저장',
+    };
+  }
+
+  return {
+    showExternalOpenBanner: true,
+    showClipboardReadButton: false,
+    hideDirectBlobDownloadBtn: true,
+    pdfToolbarMode: 'inapp_external_open',
+    pdfButtonLabel: '외부 브라우저로 열기',
+  };
+}
+
 export function buildInAppGuidance(env: MobileEnv): string {
   switch (env.inAppName) {
     case 'kakaotalk':
-      return '카카오톡 인앱 브라우저에서는 PDF 저장이 제한될 수 있어요. 우측 ⋯ → 다른 브라우저로 열기(Safari/Chrome)를 이용해 주세요.';
+      return '카카오톡 인앱 브라우저에서는 PDF 직접 다운로드가 제한됩니다. 우측 ⋯ → 다른 브라우저로 열기(Safari/Chrome)를 이용해 주세요.';
     case 'instagram':
-      return '인스타그램 인앱 브라우저에서는 PDF 저장이 제한될 수 있어요. 우측 상단 ⋯ → 외부 브라우저에서 열기를 이용해 주세요.';
+      return '인스타그램 인앱 브라우저에서는 PDF 직접 다운로드가 제한됩니다. 우측 상단 ⋯ → 외부 브라우저에서 열기를 이용해 주세요.';
+    case 'facebook':
+      return 'Facebook 인앱 브라우저에서는 PDF 직접 다운로드가 제한됩니다. 우측 상단 ⋯ → 외부 브라우저에서 열기를 이용해 주세요.';
     case 'line':
-      return 'LINE 인앱 브라우저에서는 PDF 저장이 제한될 수 있어요. 우측 하단 ⋯ → 기본 브라우저로 열기를 이용해 주세요.';
+      return 'LINE 인앱 브라우저에서는 PDF 직접 다운로드가 제한됩니다. 우측 하단 ⋯ → 기본 브라우저로 열기를 이용해 주세요.';
     case 'naver':
-      return '네이버 인앱 브라우저에서는 PDF 저장이 제한될 수 있어요. 메뉴 → Safari/Chrome으로 열어 주세요.';
+      return '네이버 인앱 브라우저에서는 PDF 직접 다운로드가 제한됩니다. 메뉴 → Safari/Chrome으로 열어 주세요.';
     default:
-      return '인앱 브라우저에서는 PDF 저장이 제한될 수 있어요. 우측 상단 ⋯ → Safari/Chrome으로 열어 주세요.';
+      return '인앱 브라우저에서는 PDF 직접 다운로드가 제한됩니다. 우측 상단 ⋯ → Safari/Chrome으로 열어 주세요.';
   }
 }
 

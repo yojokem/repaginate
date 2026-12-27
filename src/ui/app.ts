@@ -13,7 +13,9 @@ import {
   copyShareableUrl,
   detectMobileEnv,
   exportPdfWithFallback,
+  resolveInAppUiPolicy,
 } from '../lib/mobile-env';
+import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
 import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
 import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
@@ -62,6 +64,7 @@ function asErrorCode(err: unknown): ErrorCode {
 
 export async function mountRepaginateApp(root: HTMLElement): Promise<() => void> {
   const env = detectMobileEnv();
+  const uiPolicy = resolveInAppUiPolicy(env);
   const cachedLicense = readCachedLicense();
   let gate = resolveFeatureGate(cachedLicense?.active === true); // v0.1: ENABLE_PRO_UI=false → 무료 단일 버전
   const prefill = resolvePrefillTarget(typeof location !== 'undefined' ? location.search : '');
@@ -89,11 +92,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const shell = document.createElement('div');
   shell.className = 'rp-shell';
 
-  // 1) 모바일 인앱 브라우저 1줄 배너 (#272 · 180 P-A2: 앱별 안내 문구 + 링크 복사 버튼)
-  if (env.isInAppBrowser) {
+  // 1) 모바일 인앱 브라우저 외부 열기 안내 배너 (#272 · #468 · #471 · 231 AC-2)
+  let inAppBannerEl: HTMLDivElement | null = null;
+  let bannerCopyBtn: HTMLButtonElement | null = null;
+  if (uiPolicy.showExternalOpenBanner) {
     const banner = document.createElement('div');
     banner.className = 'rp-iab-banner';
-    banner.setAttribute('role', 'note');
+    banner.dataset.testid = 'inapp-external-banner';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', '외부 브라우저 열기 안내');
     const guidance = document.createElement('span');
     guidance.textContent = buildInAppGuidance(env);
     const actions = document.createElement('span');
@@ -112,13 +119,17 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     close.type = 'button';
     close.setAttribute('aria-label', '배너 닫기');
     close.textContent = '×';
-    close.addEventListener('click', () => banner.remove());
+    close.addEventListener('click', () => {
+      banner.hidden = true;
+    });
     actions.append(copyBtn, close);
     banner.append(guidance, actions);
     shell.appendChild(banner);
+    inAppBannerEl = banner;
+    bannerCopyBtn = copyBtn;
   }
 
-  // 2) 상단 48px 단일 툴바 (5요소 상한: 브랜드·프리셋3·샘플·.rpage·PDF 저장)
+  // 2) 상단 48px 단일 툴바 (브랜드·프리셋3·샘플·.rpage·PDF 저장 / 인앱 차단 시 외부 브라우저 유도)
   const header = document.createElement('header');
   header.className = 'rp-toolbar';
   const brand = document.createElement('strong');
@@ -174,9 +185,18 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const exportPdfBtn = document.createElement('button');
   exportPdfBtn.type = 'button';
   exportPdfBtn.className = 'rp-primary';
-  exportPdfBtn.textContent = 'PDF 저장';
+  exportPdfBtn.textContent =
+    uiPolicy.pdfToolbarMode === 'inapp_web_share' ? uiPolicy.pdfButtonLabel : 'PDF 저장';
+  exportPdfBtn.hidden = uiPolicy.pdfToolbarMode === 'inapp_external_open';
 
-  header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn);
+  const inAppExternalBtn = document.createElement('button');
+  inAppExternalBtn.type = 'button';
+  inAppExternalBtn.className = 'rp-primary';
+  inAppExternalBtn.dataset.testid = 'inapp-external-open';
+  inAppExternalBtn.textContent = uiPolicy.pdfButtonLabel;
+  inAppExternalBtn.hidden = uiPolicy.pdfToolbarMode !== 'inapp_external_open';
+
+  header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn);
 
   // 3) 본문 워크스페이스 (네이티브 <textarea> + A4 미리보기 data-testid="preview-canvas")
   const main = document.createElement('main');
@@ -337,7 +357,24 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     header.insertBefore(proBtn, exportPdfBtn);
   }
 
+  async function guideExternalBrowserOpen(): Promise<void> {
+    if (inAppBannerEl) {
+      inAppBannerEl.hidden = false;
+    }
+    const ok = await copyShareableUrl();
+    if (bannerCopyBtn) {
+      bannerCopyBtn.textContent = ok ? '복사됨' : '링크 복사';
+    }
+    statusEl.textContent = ok
+      ? '링크를 복사했습니다. Safari 또는 Chrome에서 열어 PDF를 저장해 주세요.'
+      : buildInAppGuidance(env);
+  }
+
   function doExportPdf(): void {
+    if (uiPolicy.pdfToolbarMode === 'inapp_external_open') {
+      void guideExternalBrowserOpen();
+      return;
+    }
     if (!latestPdf) return;
     void exportPdfWithFallback(latestPdf, buildPdfFilename(textarea.value, preset), env);
     trackEvent('pdf_export_done', {
@@ -346,6 +383,27 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       src: sourceChannel,
     });
   }
+
+  // 17-3 #471 · 231-피클 AC-2: Clipboard readText 권한 팝업/NotAllowedError 없이 네이티브 paste 처리
+  textarea.addEventListener('paste', (e: ClipboardEvent) => {
+    const pasted = extractClipboardMarkdown(e.clipboardData);
+    if (pasted === null) return;
+    e.preventDefault();
+    userInteracted = true;
+    const next = insertTextAtSelection(
+      textarea.value,
+      textarea.selectionStart ?? textarea.value.length,
+      textarea.selectionEnd ?? textarea.value.length,
+      pasted,
+    );
+    textarea.value = next.value;
+    textarea.setSelectionRange(next.cursor, next.cursor);
+    if (!pasteInputTracked && textarea.value.trim().length > 0) {
+      pasteInputTracked = true;
+      trackEvent('paste_input', { src: sourceChannel });
+    }
+    triggerCompile();
+  });
 
   textarea.addEventListener('input', () => {
     userInteracted = true;
@@ -356,6 +414,9 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     triggerCompile();
   });
   exportPdfBtn.addEventListener('click', doExportPdf);
+  inAppExternalBtn.addEventListener('click', () => {
+    void guideExternalBrowserOpen();
+  });
 
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
