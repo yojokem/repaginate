@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MED-292-1: 공개 릴리스 ZIP(SHA-256 고정)만으로 public/fonts 서브셋 재생성. 외부 배포본(*.pages.dev) 의존 0.
-# 필요: curl, unzip, sha256sum, python3 + pip install "fonttools[woff]==4.68.0" brotli
+# 필요: curl, unzip, sha256sum, python3 + pip install "fonttools[woff]==4.68.0" "brotli==1.2.1"
 set -euo pipefail
 python3 -m pip install -q "fonttools[woff]==4.68.0" "brotli==1.2.1"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

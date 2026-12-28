@@ -22,10 +22,11 @@ if (!existsSync('public/fonts/RepaginateSansKR-Regular.ttf')) {
   console.error('FAIL: public/fonts missing (run: bash scripts/fonts/fetch-and-build.sh)');
   process.exit(1);
 }
-const compiler = NodeCompiler.create({ fontArgs: [{ fontPaths: ['public/fonts'] }] });
+// LOW-440-2: fresh compiler per compile so the 2nd run shares no cache with the 1st.
+const newCompiler = () => NodeCompiler.create({ fontArgs: [{ fontPaths: ['public/fonts'] }] });
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 const compile = (src, p) => {
-  writeFileSync(p, compiler.pdf({ mainFileContent: src }));
+  writeFileSync(p, newCompiler().pdf({ mainFileContent: src }));
   return sh('pdftotext', ['-layout', p, '-']).replace(/[ \t]+$/gm, '');
 };
 mkdirSync(OUT, { recursive: true });
