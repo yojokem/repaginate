@@ -31,6 +31,10 @@ from pathlib import Path
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
+import fontTools
+if fontTools.version != "4.68.0":
+    sys.exit(f"fonttools {fontTools.version} != 4.68.0 (fonts.lock.json 해시 기준 버전)")
+
 # 64-제미나이 §5 UNICODES (58 §5 + 63-피클 지시 11자: U+00A0 · U+00B7 · ■□▲▶○● · （）～)
 UNICODES = (
     "U+0020-007E,"
