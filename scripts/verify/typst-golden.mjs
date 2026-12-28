@@ -15,6 +15,7 @@ const CASES = [
   { id: 'G07', src: 'tests/golden/G07.typ', pages: 10, pagesOnly: true },
   { id: 'G11', src: 'tests/golden/G11.typ', pages: 10, pagesOnly: true },
   { id: '0018-recovery-card-dummy', pages: 1, pagesOnly: true },
+  { id: '0018-recovery-card-maxkey', pages: 1, pagesOnly: true },
   { id: '0019-t1-report', pages: 1, pagesOnly: true },
   { id: '0020-t2-meeting', pages: 1, pagesOnly: true },
   { id: '0021-t3-resume', pages: 1, pagesOnly: true },
