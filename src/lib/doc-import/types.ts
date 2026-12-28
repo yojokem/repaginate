@@ -26,6 +26,10 @@ export const DOC_IMPORT_LIMITS = Object.freeze({
   workerTimeoutMs: 10_000,
   /** S-9: Cloudflare Pages 단일 정적 자산/WASM 한도 (25 MiB) */
   maxWasmAssetBytes: 25 * 1024 * 1024,
+  /** 298 #6: OLE2/CFB 디렉터리 최대 엔트리 수 (512개) */
+  maxCfbStreams: 512,
+  /** 298 #6: CFB 단일 스트림 최대 크기 (20 MB) */
+  maxCfbStreamBytes: 20 * 1024 * 1024,
 });
 
 export type DocImportLimits = {
@@ -39,6 +43,8 @@ export type DocImportLimits = {
   maxXmlNodes: number;
   workerTimeoutMs: number;
   maxWasmAssetBytes: number;
+  maxCfbStreams: number;
+  maxCfbStreamBytes: number;
 };
 
 export type SupportedDocFormat = 'hwpx' | 'pptx' | 'hwp';
