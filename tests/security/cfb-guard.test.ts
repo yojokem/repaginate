@@ -145,3 +145,84 @@ describe('cfb-guard (298 #6)', () => {
     expectReject(() => readCfb(buf, { maxArchiveBytes: 1024 }), 'INPUT_TOO_LARGE');
   });
 });
+
+/**
+ * 334 MED-334-3·4, LOW-334-5용 평면 작성기: 루트 아래 형제 스트림만, 미니 스트림 없음.
+ * 레이아웃: [헤더][FAT 1][디렉터리 d][데이터 k]. 각 엔트리는 데이터 체인 내 시작·크기 지정.
+ */
+function buildFlat(items: Array<{ name: string; start: number; size: number }>, dataSectors: number) {
+  const S = 512;
+  const dirSectors = Math.ceil((items.length + 1) / 4);
+  const total = 1 + dirSectors + dataSectors;
+  const buf = new Uint8Array(S * (1 + total));
+  const v = new DataView(buf.buffer);
+  [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].forEach((b, i) => (buf[i] = b));
+  v.setUint16(0x1a, 3, true);
+  v.setUint16(0x1c, 0xfffe, true);
+  v.setUint16(0x1e, 9, true);
+  v.setUint16(0x20, 6, true);
+  v.setUint32(0x2c, 1, true);
+  v.setUint32(0x30, 1, true);
+  v.setUint32(0x38, 4096, true);
+  v.setUint32(0x3c, END, true);
+  v.setUint32(0x40, 0, true);
+  v.setUint32(0x44, END, true);
+  for (let i = 0; i < 109; i++) v.setUint32(0x4c + i * 4, FREE, true);
+  v.setUint32(0x4c, 0, true);
+  const sec = (sid: number) => (sid + 1) * S;
+  const fat = new Array(128).fill(FREE);
+  fat[0] = 0xfffffffd;
+  for (let i = 0; i < dirSectors; i++) fat[1 + i] = i === dirSectors - 1 ? END : 2 + i;
+  const dataStart = 1 + dirSectors;
+  for (let i = 0; i < dataSectors; i++) fat[dataStart + i] = i === dataSectors - 1 ? END : dataStart + i + 1;
+  fat.forEach((x, i) => v.setUint32(sec(0) + i * 4, x, true));
+  const dir = (n: number, name: string, type: number, right: number, child: number, start: number, size: number) => {
+    const o = sec(1 + Math.floor(n / 4)) + (n % 4) * 128;
+    for (let i = 0; i < name.length; i++) v.setUint16(o + i * 2, name.charCodeAt(i), true);
+    v.setUint16(o + 0x40, (name.length + 1) * 2, true);
+    buf[o + 0x42] = type;
+    v.setUint32(o + 0x44, NOS, true);
+    v.setUint32(o + 0x48, right, true);
+    v.setUint32(o + 0x4c, child, true);
+    v.setUint32(o + 0x74, start, true);
+    v.setUint32(o + 0x78, size, true);
+  };
+  dir(0, 'Root Entry', 5, NOS, items.length ? 1 : NOS, END, 0);
+  // 비균형: 형제를 오른쪽으로 한 줄로 잇는다
+  items.forEach((it, i) => dir(1 + i, it.name, 2, i + 1 < items.length ? 2 + i : NOS, NOS, it.size ? dataStart + it.start : END, it.size));
+  for (let i = 0; i < dataSectors * S; i++) buf[sec(dataStart) + i] = (i * 13) & 0xff;
+  return buf;
+}
+
+describe('cfb-guard 0006 (334 MED-334-3·4, LOW-334-5)', () => {
+  it('accepts an unbalanced sibling chain past 64 (MED-334-3)', () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ name: `S${i}`, start: 0, size: 0 }));
+    const cfb = readCfb(buildFlat(items, 1));
+    expect(cfb.entries.length).toBe(100);
+    expect(cfb.readStream('S99')).toEqual(new Uint8Array(0));
+  });
+
+  it('rejects two streams sharing a sector chain (MED-334-4)', () => {
+    const buf = buildFlat([
+      { name: 'A', start: 0, size: 5000 },
+      { name: 'B', start: 0, size: 5000 },
+    ], 10);
+    const cfb = readCfb(buf);
+    expect(cfb.readStream('A')?.byteLength).toBe(5000);
+    expect(cfb.readStream('A')?.byteLength).toBe(5000); // 같은 스트림 재읽기는 허용
+    expectReject(() => cfb.readStream('B'));
+  });
+
+  it('rejects a stream that points into the directory chain (MED-334-4)', () => {
+    const buf = buildFlat([{ name: 'A', start: 0, size: 400 }], 1);
+    const v = new DataView(buf.buffer);
+    v.setUint32((1 + 1) * 512 + 128 + 0x74, 1, true); // A.start -> 디렉터리 섹터(sid 1), 1섹터 체인
+    const cfb = readCfb(buf); // 디렉터리 자체는 정상
+    expectReject(() => cfb.readStream('A'));
+  });
+
+  it("rejects '/' in a name and duplicate paths (LOW-334-5)", () => {
+    expectReject(() => readCfb(buildFlat([{ name: 'A/B', start: 0, size: 0 }], 1)));
+    expectReject(() => readCfb(buildFlat([{ name: 'A', start: 0, size: 0 }, { name: 'A', start: 0, size: 0 }], 1)));
+  });
+});

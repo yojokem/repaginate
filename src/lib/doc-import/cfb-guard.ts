@@ -5,6 +5,8 @@ import { DocImportSecurityError, resolveLimits, type DocImportLimits } from './t
  * - 섹터 크기 512(v3)/4096(v4)만 허용, 그 외 S-10 거부.
  * - FAT/미니FAT/DIFAT/디렉터리 체인은 방문 섹터 중복·길이 초과 시 즉시 거부(루프 방지).
  * - 디렉터리 엔트리 수 maxCfbStreams, 스트림당 maxCfbStreamBytes 상한.
+ * - (334 변경) 섹터 소유권: 한 섹터(미니 섹터 포함)는 한 체인만 소유. 공유 시 S-10 (증폭 방지, MED-334-4).
+ * - (334 변경) 깊이 64는 저장소 중첩(child)만 센다. 형제(left/right)는 visited + maxCfbStreams로 제한 (MED-334-3).
  * 이 모듈은 바이트를 읽기만 하며 네트워크·DOM 접근 0. HWP/PPT는 골든+클로드B PASS 전 미출시(U-1).
  */
 
@@ -75,7 +77,22 @@ function decodeName(bytes: Uint8Array, off: number, nameLen: number): string {
   if (nameLen < 2 || nameLen > 64 || nameLen % 2 !== 0) fail();
   const units: number[] = [];
   for (let i = 0; i < nameLen - 2; i += 2) units.push(bytes[off + i] | (bytes[off + i + 1] << 8));
-  return String.fromCharCode(...units);
+  const name = String.fromCharCode(...units);
+  // LOW-334-5: '/'는 경로 구분자라 이름에 허용하지 않는다.
+  if (name.includes('/')) fail();
+  return name;
+}
+
+/** MED-334-4: 섹터 소유권 장부. 같은 섹터를 다른 체인이 다시 쓰면 거부. */
+class SectorOwners {
+  private owner = new Map<number, string>();
+  claim(sids: readonly number[], who: string): void {
+    for (const sid of sids) {
+      const prev = this.owner.get(sid);
+      if (prev !== undefined && prev !== who) fail();
+    }
+    for (const sid of sids) this.owner.set(sid, who);
+  }
 }
 
 export function readCfb(input: Uint8Array, limitOverrides?: Partial<DocImportLimits>): CfbFile {
@@ -139,20 +156,27 @@ export function readCfb(input: Uint8Array, limitOverrides?: Partial<DocImportLim
   });
   for (const sid of fatSids) if (sid < fat.length && fat[sid] !== FATSECT) fail();
   for (const sid of difatSeen) if (sid < fat.length && fat[sid] !== DIFSECT) fail();
+  const owners = new SectorOwners();
+  const miniOwners = new SectorOwners();
+  owners.claim(fatSids, '\0fat');
+  owners.claim([...difatSeen], '\0difat');
 
   // 디렉터리
   const dirSids = walkChain(firstDirSector, fat, maxChain);
   if (dirSids.length === 0) fail();
+  owners.claim(dirSids, '\0dir');
   const entriesPerSector = sectorSize / DIR_ENTRY_BYTES;
   const totalDirSlots = dirSids.length * entriesPerSector;
   interface RawEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number }
   const raw: (RawEntry | null)[] = [];
+  let used = 0;
   for (let n = 0; n < totalDirSlots; n++) {
     const off = sectorOffset(io, dirSids[Math.floor(n / entriesPerSector)]) + (n % entriesPerSector) * DIR_ENTRY_BYTES;
     const type = input[off + 0x42];
     if (type === 0) { raw.push(null); continue; }
     if (type !== 1 && type !== 2 && type !== 5) fail();
-    if (raw.filter(Boolean).length >= limits.maxCfbStreams) fail('S-2');
+    if (used >= limits.maxCfbStreams) fail('S-2');
+    used++;
     const sizeHigh = view.getUint32(off + 0x7c, true);
     const sizeLow = view.getUint32(off + 0x78, true);
     // v3는 상위 32비트를 무시해야 하나(규격), 상한 검사 목적상 v4에서는 0 이어야 한다.
@@ -183,11 +207,13 @@ export function readCfb(input: Uint8Array, limitOverrides?: Partial<DocImportLim
     if (!e || e.type === 5 || visited.has(sid) || depth > 64) fail();
     visited.add(sid);
     const path = prefix + e.name;
+    if (byPath.has(path)) fail(); // LOW-334-5: 같은 경로 중복 거부
     if (e.type === 2 && e.size > limits.maxCfbStreamBytes) fail('S-2');
     entries.push({ path, name: e.name, type: e.type === 1 ? 'storage' : 'stream', size: e.type === 2 ? e.size : 0 });
     byPath.set(path, e);
-    if (e.left !== NOSTREAM) stack.push({ sid: e.left, prefix, depth: depth + 1 });
-    if (e.right !== NOSTREAM) stack.push({ sid: e.right, prefix, depth: depth + 1 });
+    // MED-334-3: 형제는 같은 저장소 안이므로 깊이를 늘리지 않는다.
+    if (e.left !== NOSTREAM) stack.push({ sid: e.left, prefix, depth });
+    if (e.right !== NOSTREAM) stack.push({ sid: e.right, prefix, depth });
     if (e.type === 1 && e.child !== NOSTREAM) stack.push({ sid: e.child, prefix: path + '/', depth: depth + 1 });
   }
 
@@ -197,12 +223,13 @@ export function readCfb(input: Uint8Array, limitOverrides?: Partial<DocImportLim
     if (miniCache) return miniCache;
     const mfSids = walkChain(firstMiniFat, fat, maxChain);
     if (mfSids.length !== numMiniFat) fail();
+    owners.claim(mfSids, '\0minifat');
     const miniFat = new Uint32Array(mfSids.length * perSector);
     mfSids.forEach((sid, k) => {
       const off = sectorOffset(io, sid);
       for (let i = 0; i < perSector; i++) miniFat[k * perSector + i] = view.getUint32(off + i * 4, true);
     });
-    const miniData = readChained(root.start, root.size, fat, sectorSize, (sid) => input.subarray(sectorOffset(io, sid), sectorOffset(io, sid) + sectorSize), maxChain);
+    const miniData = readChained(root.start, root.size, fat, sectorSize, (sid) => input.subarray(sectorOffset(io, sid), sectorOffset(io, sid) + sectorSize), maxChain, (c) => owners.claim(c, '\0ministream'));
     miniCache = { miniFat, miniData };
     return miniCache;
   };
@@ -220,9 +247,9 @@ export function readCfb(input: Uint8Array, limitOverrides?: Partial<DocImportLim
         return readChained(e.start, e.size, miniFat, 64, (sid) => {
           if (sid >= miniCount) fail();
           return miniData.subarray(sid * 64, sid * 64 + 64);
-        }, Math.ceil(input.byteLength / 64));
+        }, Math.ceil(input.byteLength / 64), (c) => miniOwners.claim(c, path));
       }
-      return readChained(e.start, e.size, fat, sectorSize, (sid) => input.subarray(sectorOffset(io, sid), sectorOffset(io, sid) + sectorSize), maxChain);
+      return readChained(e.start, e.size, fat, sectorSize, (sid) => input.subarray(sectorOffset(io, sid), sectorOffset(io, sid) + sectorSize), maxChain, (c) => owners.claim(c, path));
     },
   };
 }
@@ -234,10 +261,12 @@ function readChained(
   unit: number,
   get: (sid: number) => Uint8Array,
   maxLen: number,
+  claim: (chain: number[]) => void,
 ): Uint8Array {
   const need = Math.ceil(size / unit);
   const chain = walkChain(start, table, Math.min(maxLen, need));
   if (chain.length < need) fail();
+  claim(chain);
   const out = new Uint8Array(size);
   for (let i = 0; i < chain.length; i++) {
     const part = get(chain[i]);
