@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { LIMITS } from '../../src/server/sync/phase1';
+import { SID_RE, checkOrigin, createSyncHandler, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
+
+const ORIGIN = 'https://repaginate.app';
+const ID = 'abcdEFGH12345678';
+
+function memStore(): SyncStore & { tokens: Map<string, unknown>; sessions: Map<string, unknown> } {
+  const rate = new Map<string, number>(), tokens = new Map<string, { emailHmac: string; expiresAt: number }>();
+  const users = new Map<string, string>(), sessions = new Map<string, { userId: string; expiresAt: number }>();
+  const docs = new Map<string, { id: string; ver: number; bytes: number; updatedAt: number }>();
+  return {
+    tokens, sessions,
+    async rateHit(k, w) { const c = (rate.get(`${k}|${w}`) ?? 0) + 1; rate.set(`${k}|${w}`, c); return c; },
+    async putMagicToken(t, e, x) { tokens.set(t, { emailHmac: e, expiresAt: x }); },
+    async takeMagicToken(t) { const v = tokens.get(t) ?? null; tokens.delete(t); return v; },
+    async upsertUser(e, id) { if (!users.has(e)) users.set(e, id); return users.get(e)!; },
+    async putSession(s, u, x) { sessions.set(s, { userId: u, expiresAt: x }); },
+    async getSession(s) { return sessions.get(s) ?? null; },
+    async deleteSession(s) { sessions.delete(s); },
+    async listDocs(u) { return [...docs.entries()].filter(([k]) => k.startsWith(`${u}/`)).map(([, v]) => v); },
+    async getDocMeta(u, id) { const v = docs.get(`${u}/${id}`); return v ? { ver: v.ver } : null; },
+    async countDocs(u) { return [...docs.keys()].filter((k) => k.startsWith(`${u}/`)).length; },
+    async putDocMeta(u, id, ver, bytes, now) { docs.set(`${u}/${id}`, { id, ver, bytes, updatedAt: now }); },
+    async deleteDoc(u, id) { return docs.delete(`${u}/${id}`); },
+    async deleteUser(u) { const ids: string[] = []; for (const [k, v] of docs) if (k.startsWith(`${u}/`)) { ids.push(v.id); docs.delete(k); } for (const [k, v] of sessions) if (v.userId === u) sessions.delete(k); return ids; },
+  };
+}
+function memBlobs(): BlobStore & { m: Map<string, Uint8Array> } {
+  const m = new Map<string, Uint8Array>();
+  return { m, async put(k, b) { m.set(k, b); }, async get(k) { return m.get(k) ?? null; }, async delete(k) { m.delete(k); } };
+}
+
+function setup() {
+  const store = memStore(), blobs = memBlobs(), sent: string[] = [];
+  let t = 1_000_000;
+  const h = createSyncHandler({ store, blobs, mailer: { async sendMagicLink(_e, tok) { sent.push(tok); } }, secret: 'x'.repeat(32), origin: ORIGIN, now: () => t });
+  const call = (method: string, path: string, o: { body?: BodyInit; headers?: Record<string, string> } = {}) =>
+    h(new Request(`${ORIGIN}${path}`, { method, body: o.body, headers: { Origin: ORIGIN, ...(o.headers ?? {}) } }));
+  const jsonPost = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    call('POST', path, { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } });
+  async function login(cookie = ''): Promise<string> {
+    await jsonPost('/api/auth/request', { email: 'A@b.co' });
+    const res = await jsonPost('/api/auth/verify', { token: sent.at(-1) }, cookie ? { Cookie: cookie } : {});
+    expect(res.status).toBe(204);
+    return /rp_sid=([^;]+)/.exec(res.headers.get('Set-Cookie') ?? '')![1];
+  }
+  return { store, blobs, sent, call, jsonPost, login, tick: (ms: number) => { t += ms; } };
+}
+
+describe('phase1 http (0012)', () => {
+  it('MED-348-6: origin / sec-fetch-site / json content type', async () => {
+    const mk = (h: Record<string, string>) => new Request(`${ORIGIN}/api/auth/request`, { method: 'POST', headers: h });
+    expect(checkOrigin(mk({ Origin: ORIGIN }), ORIGIN)).toBe(true);
+    expect(checkOrigin(mk({ Origin: 'https://evil.example' }), ORIGIN)).toBe(false);
+    expect(checkOrigin(mk({ 'Sec-Fetch-Site': 'same-origin' }), ORIGIN)).toBe(true);
+    expect(checkOrigin(mk({ 'Sec-Fetch-Site': 'cross-site' }), ORIGIN)).toBe(false);
+    expect(checkOrigin(mk({}), ORIGIN)).toBe(false);
+    const s = setup();
+    expect((await s.call('POST', '/api/auth/request', { body: 'email=a@b.co', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })).status).toBe(415);
+    expect((await s.call('POST', '/api/auth/request', { body: '{}', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' } })).status).toBe(403);
+  });
+  it('MED-348-7: If-Match quoted / weak / bare / bad', () => {
+    expect(parseIfMatch('"3"')).toBe('3');
+    expect(parseIfMatch('W/"3"')).toBe('3');
+    expect(parseIfMatch('3')).toBe('3');
+    expect(parseIfMatch(null)).toBeNull();
+    expect(parseIfMatch('"x"')).toBe('bad');
+    expect(parseIfMatch('*')).toBe('bad');
+  });
+  it('MED-348-8: sid format, CSPRNG, rotation on verify', async () => {
+    const a = newSid(), b = newSid();
+    expect(a).toMatch(SID_RE); expect(a.length).toBe(43); expect(a).not.toBe(b);
+    expect(() => newSid(() => new Uint8Array(4))).toThrow();
+    const s = setup();
+    const sid1 = await s.login();
+    const sid2 = await s.login(`rp_sid=${sid1}`);
+    expect(sid2).not.toBe(sid1);
+    expect((await s.call('GET', '/api/docs', { headers: { Cookie: `rp_sid=${sid1}` } })).status).toBe(401);
+    expect((await s.call('GET', '/api/docs', { headers: { Cookie: `rp_sid=${sid2}` } })).status).toBe(200);
+  });
+  it('magic token is single use and expires', async () => {
+    const s = setup();
+    await s.jsonPost('/api/auth/request', { email: 'a@b.co' });
+    const tok = s.sent.at(-1);
+    expect((await s.jsonPost('/api/auth/verify', { token: tok })).status).toBe(204);
+    expect((await s.jsonPost('/api/auth/verify', { token: tok })).status).toBe(401);
+    await s.jsonPost('/api/auth/request', { email: 'a@b.co' });
+    s.tick(LIMITS.magicLinkTtlMin * 60_000 + 1);
+    expect((await s.jsonPost('/api/auth/verify', { token: s.sent.at(-1) })).status).toBe(401);
+  });
+  it('rate limit 5/h per email → 429 rate_limited', async () => {
+    const s = setup();
+    for (let i = 0; i < LIMITS.authRequestsPerHour; i++) expect((await s.jsonPost('/api/auth/request', { email: 'a@b.co' })).status).toBe(202);
+    const r = await s.jsonPost('/api/auth/request', { email: 'a@b.co' });
+    expect(r.status).toBe(429);
+    expect(await r.json()).toEqual({ error: 'rate_limited' });
+  });
+  it('docs put/get/409/428/413/429 doc_quota/delete, real byte count', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    const put = (body: BodyInit, h: Record<string, string> = {}) => s.call('PUT', `/api/docs/${ID}`, { body, headers: { ...C, ...h } });
+    const r1 = await put(new Uint8Array([1, 2, 3]));
+    expect(r1.status).toBe(201); expect(r1.headers.get('ETag')).toBe('"1"');
+    expect((await put(new Uint8Array([4]))).status).toBe(428);
+    expect((await put(new Uint8Array([4]), { 'If-Match': '"9"' })).status).toBe(409);
+    expect((await put(new Uint8Array([4, 5]), { 'If-Match': 'W/"1"' })).status).toBe(200);
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+    expect(g.headers.get('ETag')).toBe('"2"');
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([4, 5]));
+    expect((await s.call('GET', '/api/docs', { headers: C }).then((r) => r.json())).docs[0].bytes).toBe(2);
+    expect((await put(new Uint8Array(LIMITS.maxDocBytes + 1), { 'If-Match': '"2"' })).status).toBe(413);
+    expect((await s.call('DELETE', `/api/docs/${ID}`, { headers: C })).status).toBe(204);
+    expect(s.blobs.m.size).toBe(0);
+    for (let i = 0; i < LIMITS.maxDocs; i++) await s.store.putDocMeta((await s.store.getSession([...s.store.sessions.keys()][0]))!.userId, `doc${String(i).padStart(13, '0')}`, 1, 1, 0);
+    const q = await put(new Uint8Array([1]));
+    expect(q.status).toBe(429);
+    expect(await q.json()).toEqual({ error: 'doc_quota' });
+  });
+  it('unauthenticated, logout, account delete', async () => {
+    const s = setup();
+    expect((await s.call('GET', '/api/docs')).status).toBe(401);
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+    expect((await s.call('DELETE', '/api/account', { headers: C })).status).toBe(204);
+    expect(s.blobs.m.size).toBe(0);
+    expect((await s.call('GET', '/api/docs', { headers: C })).status).toBe(401);
+    const C2 = { Cookie: `rp_sid=${await s.login()}` };
+    expect((await s.call('POST', '/api/auth/logout', { headers: C2 })).status).toBe(204);
+    expect((await s.call('GET', '/api/docs', { headers: C2 })).status).toBe(401);
+  });
+});
