@@ -1,0 +1,4 @@
+{
+ "pages": 2,
+ "text": "2단 조판 및 수동 페이지 나눔 기준본\n1. 레이아웃 여백과 글자 크기\n• 여백 15mm · 본문 9.5pt · 단 간격 7mm 기준선 확인\n• 한국어 본문과 영문/숫자 2027-01-05 표기 혼재 테스트\n\n항목        기준값   비고\n단 구성      2단    gutter 7mm\n페이지 나눔    수동    pagebreak\n\n\n\n\n                                         Typeset with Repaginate\n\f2. 다음 페이지 시작\n1. 수동 페이지 나눔 이후 첫 문단이 2쪽 상단에 배치되는지 확인\n   한다.\n2. 코드 블록과 인라인 const ok = true 표기가 깨지지 않아야 한다.\n\n\n\n\n                                                Typeset with Repaginate\n\f"
+}

@@ -1,0 +1,4 @@
+{
+ "pages": 1,
+ "text": "2027년 HWP 5.x 원문 이스케이프 기준본\n# 제목 마커가 아닌 일반 문단과 **별표 강조 아님** · `백틱 아님`\n[라벨](https://example.com) 및 짝 없는 대괄호 [열림만\n경로 표기 C:\\Users\\docs\\report.hwp 및 주석 기호 // 그대로 출력\n= 등호 시작 줄과 + 더하기 시작 줄, - 하이픈 시작 줄, 1. 번호 시작 줄\n가격 $29 및 메일 기호 @ 그대로 출력\n\n\n\n\n                                                   Typeset with Repaginate\n\f"
+}

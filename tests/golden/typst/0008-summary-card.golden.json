@@ -1,0 +1,4 @@
+{
+ "pages": 1,
+ "text": "Repaginate v0.1 출시 점검 요약 카드\n\n\n• 1. 조판 품질\n    ‣ 2단 레이아웃 및 여백 고정\n    ‣ 한국어 서브셋 폰트 SHA-256 고정\n• 2. 입력 및 호환성\n    ‣ 노션 복붙 구조 보존\n    ‣ 인앱 WebView 외부 브라우저 안내\n• 3. 보안 및 경계\n    ‣ 로컬 브라우저 처리 · 원문 업로드 0\n    ‣ HWPX/PPTX 보안 게이트 S-1~S-13\n• 4. 운영 준비\n    ‣ 이용약관 · 개인정보처리방침 · 환불 안내\n\n\n\n\n                                  Typeset with Repaginate\n\f"
+}

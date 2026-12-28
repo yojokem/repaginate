@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "check:contract": "node scripts/check-assets-contract.mjs",
-    "bench": "vite --open /bench/run.html?n=30&cases=G01,G05,G11"
+    "bench": "vite --open /bench/run.html?n=30&cases=G01,G05,G11",
+    "verify:golden": "node scripts/verify/typst-golden.mjs"
   },
   "dependencies": {
     "@myriaddreamin/typst-ts-renderer": "0.7.0",
@@ -20,6 +21,7 @@
     "@myriaddreamin/typst.ts": "0.7.0"
   },
   "devDependencies": {
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
     "@playwright/test": "1.65.1",
     "@types/node": "^22.20.8",
     "typescript": "^5.7.2",
