@@ -27,8 +27,8 @@ export interface Hwp5Header {
  */
 export type Inflate = (compressed: Uint8Array, maxBytes: number) => Promise<Uint8Array>;
 
-function fail(gate: 'S-2' | 'S-10' = 'S-10'): never {
-  throw new DocImportSecurityError(gate === 'S-2' ? 'INPUT_TOO_LARGE' : 'SYNTAX_PARSE_ERROR', gate);
+function fail(gate: 'S-2' | 'S-10' = 'S-10', cause?: unknown): never {
+  throw new DocImportSecurityError(gate === 'S-2' ? 'INPUT_TOO_LARGE' : 'SYNTAX_PARSE_ERROR', gate, cause);
 }
 
 export function parseHwp5Header(bytes: Uint8Array | null): Hwp5Header {
@@ -114,10 +114,11 @@ export function decodeParaText(payload: Uint8Array): string {
 export function escapeLine(line: string): string {
   const t = line.replace(/\s+$/u, '');
   const m = /^(\s*)/.exec(t)!;
-  const rest = t.slice(m[1].length);
+  // LOW-351-1 짝: 변환기가 줄 중간 `\\`+기호도 소비하므로 HWP 원문 백슬래시는 전부 두 배로 만들어 개수를 보존한다.
+  const rest = t.slice(m[1].length).replace(/\\/g, '\\\\');
   const num = /^(\d+)([.)])(\s.*)$/.exec(rest);
   if (num) return `${num[1]}\\${num[2]}${num[3]}`;
-  if (/^(#|>|[-*+](\s|$)|`{3}|~{3}|<|\\|\||={3}|-{3}|_{3}|\*{3}|=|\+)/.test(rest)) return '\\' + rest;
+  if (/^(#|>|[-*+](\s|$)|`{3}|~{3}|<|\||={3}|-{3}|_{3}|\*{3}|=|\+)/.test(rest)) return '\\' + rest;
   return rest;
 }
 
@@ -154,7 +155,7 @@ export async function extractHwp5Text(
         sec = await inflate(raw, limits.maxEntryUncompressedBytes);
       } catch (e) {
         if (e instanceof DocImportSecurityError) throw e;
-        fail('S-2'); // MED-348-2: 주입 함수 오류(상한 초과·손상 스트림)를 보안 오류로 정규화
+        fail('S-2', e); // MED-348-2·LOW-351-2(cause 보존): 주입 함수 오류(상한 초과·손상 스트림)를 보안 오류로 정규화
       }
     }
     if (sec.byteLength > limits.maxEntryUncompressedBytes) fail('S-2');

@@ -147,11 +147,13 @@ export class DocImportSecurityError extends Error {
   readonly errorCode: ErrorCode;
   readonly gate: SecurityGateId;
 
-  constructor(errorCode: ErrorCode, gate: SecurityGateId) {
+  constructor(errorCode: ErrorCode, gate: SecurityGateId, cause?: unknown) {
     super(errorCode);
     this.name = 'DocImportSecurityError';
     this.errorCode = errorCode;
     this.gate = gate;
+    // 351-클로드B LOW-351-2: 디버깅용 원 오류 보존(사용자 노출 메시지·errorCode는 그대로, 열거 안 함)
+    if (cause !== undefined) Object.defineProperty(this, 'cause', { value: cause, enumerable: false, configurable: true });
   }
 }
 

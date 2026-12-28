@@ -48,6 +48,12 @@ function formatInline(raw: string): string {
         tokens.push(m);
         return `\u0000TOK${tokens.length - 1}\u0000`;
       });
+      // 351-클로드B LOW-351-1: 줄 중간 CommonMark 이스케이프(백슬래시+ASCII 기호)도 줄머리와 같이 백슬래시를 소비하고
+      // 기호 1자를 리터럴로 낸다. 링크 변환 뒤에 두어 URL 문자열 안 백슬래시(%5C 인코딩 경로)는 건드리지 않는다.
+      out = out.replace(/\\([!-\/:-@\[-`{-~])/g, (_, ch: string) => {
+        tokens.push(escapeTypstText(ch));
+        return `\u0000TOK${tokens.length - 1}\u0000`;
+      });
       out = out.replace(/\*\*([^*]+)\*\*/g, (_, inner: string) => {
         tokens.push(`#strong[${escapeTypstText(inner)}]`);
         return `\u0000TOK${tokens.length - 1}\u0000`;
