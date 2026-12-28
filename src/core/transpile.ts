@@ -30,21 +30,24 @@ function restoreTokens(s: string, tokens: string[]): string {
 
 function formatInline(raw: string): string {
   // 1) 인라인 코드(`...`)를 먼저 분리해 내부 문자 무이스케이프 보존 (#270-3)
-  const parts = raw.split(/(`[^`]+`)/g);
+  // 371-클로드B §3: 백슬래시 홀수 개 뒤 백틱(이스케이프된 백틱)은 코드 스팬을 열지 않는다.
+  const parts = raw.split(/((?<=(?:^|[^\\])(?:\\\\)*)`[^`]+`)/g);
   return parts
     .map((seg, i) => {
       if (i % 2 === 1) return seg; // 인라인 코드 원문 유지
       // 2) 링크 [label](url) 스킴 화이트리스트 검증 (#270-6)
-      let out = seg.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
+      // 371-클로드B §3: 이스케이프된 `\[`는 링크를 열지 않고, 라벨 안 `\]`는 라벨을 닫지 않는다.
+      let out = seg.replace(/(?<=(?:^|[^\\])(?:\\\\)*)\[((?:\\.|[^\]\\])+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
         // 100-클로드B F4: URL 안의 백슬래시는 Typst 문자열 종료 따옴표를 이스케이프해 컴파일이 깨지므로 %5C로 인코딩
         const cleanUrl = url.trim().replace(/\\/g, '%5C').replace(/"/g, '%22');
-        const safeLabel = escapeTypstText(label);
+        // LOW-371-2: 라벨 안 CommonMark 이스케이프도 본문과 같이 소비한다.
+        const safeLabel = escapeTypstText(label.replace(/\\([!-\/:-@\[-`{-~])/g, '$1'));
         if (!SAFE_URL_RE.test(cleanUrl)) return safeLabel;
         return `#link("${cleanUrl}")[${safeLabel}]`;
       });
       // 3) CJK+괄호 경계 안전 #strong[] / #emph[] 변환 (#270-2)
       const tokens: string[] = [];
-      out = out.replace(/#link\("[^"]+"\)\[[^\]]+\]/g, (m) => {
+      out = out.replace(/#link\("[^"]+"\)\[(?:\\.|[^\]\\])+\]/g, (m) => { // 이스케이프된 라벨 `\]` 허용(LOW-371-2)
         tokens.push(m);
         return `\u0000TOK${tokens.length - 1}\u0000`;
       });

@@ -115,7 +115,12 @@ export function escapeLine(line: string): string {
   const t = line.replace(/\s+$/u, '');
   const m = /^(\s*)/.exec(t)!;
   // LOW-351-1 짝: 변환기가 줄 중간 `\\`+기호도 소비하므로 HWP 원문 백슬래시는 전부 두 배로 만들어 개수를 보존한다.
-  const rest = t.slice(m[1].length).replace(/\\/g, '\\\\');
+  const rest = t
+    .slice(m[1].length)
+    .replace(/\\/g, '\\\\')
+    // 371-클로드B §3: HWP 본문은 평문이므로 변환기가 인라인으로 해석하는 기호(강조 `*`·코드 `\``·링크 `[` `]`)를
+    // 줄 중간에서도 이스케이프해 원문 그대로 보이게 한다(충실도 우선). 백슬래시 2배화 다음에 두어야 개수가 맞는다.
+    .replace(/[*`\[\]]/g, '\\$&');
   const num = /^(\d+)([.)])(\s.*)$/.exec(rest);
   if (num) return `${num[1]}\\${num[2]}${num[3]}`;
   if (/^(#|>|[-*+](\s|$)|`{3}|~{3}|<|\||={3}|-{3}|_{3}|\*{3}|=|\+)/.test(rest)) return '\\' + rest;
