@@ -58,6 +58,7 @@ export const GOLDEN_TYPST_SOURCES = Object.freeze({
       '[라벨](https://example.com) 및 짝 없는 대괄호 [열림만',
       '경로 표기 C:\\Users\\docs\\report.hwp 및 주석 기호 // 그대로 출력',
       '= 등호 시작 줄과 + 더하기 시작 줄, - 하이픈 시작 줄, 1. 번호 시작 줄',
+      '가격 $29 및 메일 기호 @ 그대로 출력',
     ];
     const escapedMd = paragraphsToMarkdown(hwpParagraphs);
     return `${buildTypstPreamble('report', false)}\n${markdownToTypst(escapedMd)}\n`;
@@ -78,7 +79,7 @@ describe('tests/golden/typst — 405-클로드 · 407-클로드D §4-3 정합 3�
     }
   });
 
-  it('2. 0007은 2단+수동 pagebreak, 0008은 1쪽 요약 카드, 0011은 HWP5 특수문자 리터럴 이스케이프를 포함한다', () => {
+  it('2. 0007은 2단+수동 pagebreak, 0008은 1쪽 요약 카드, 0011은 HWP5 특수문자($·@ 포함) 리터럴 이스케이프를 포함한다', () => {
     const f0007 = readFileSync(new URL('./typst/0007-two-col.typ', import.meta.url), 'utf8');
     expect(f0007).toContain('columns: 2');
     expect(f0007).toContain('size: 9.5pt');
@@ -94,6 +95,8 @@ describe('tests/golden/typst — 405-클로드 · 407-클로드D §4-3 정합 3�
     expect(f0011).toContain('\\`백틱 아님\\`');
     expect(f0011).toContain('C:\\\\Users\\\\docs\\\\report.hwp');
     expect(f0011).toContain('\\/\\/');
+    expect(f0011).toContain('\\$29');
+    expect(f0011).toContain('\\@');
     expect(f0011).not.toContain('#link(');
   });
 });

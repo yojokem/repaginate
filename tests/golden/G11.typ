@@ -2,6 +2,7 @@
 #set page(paper: "a4", margin: (top: 14mm, bottom: 14mm, x: 12mm), columns: 2, numbering: "1 / 1")
 #set columns(gutter: 7mm)
 #set text(lang: "ko", region: "KR", font: "RepaginateSansKR", size: 9pt, cjk-latin-spacing: auto, number-width: "tabular")
+#show raw: set text(font: ("RepaginateMono", "RepaginateSansKR"), size: 0.88em)
 #set par(leading: 0.65em, justify: false)
 #show heading: set block(sticky: true)
 = 종합 실문서 기준 샘플
