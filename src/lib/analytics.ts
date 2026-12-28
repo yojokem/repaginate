@@ -15,8 +15,8 @@ export type ByteBucket = '<4k' | '4k-16k' | '16k-64k';
 export type MsBucket = '<300' | '300-1000' | '>1000';
 export type SampleVia = 'prefill' | 'button';
 
-// 17-2 #331 + 180 P-A3: ?src= 유입 채널 화이트리스트 5종(reddit 추가). 임의 문자열은 other로 정규화(PII·사용자 ID 원문 전송 금지).
-export const SOURCE_CHANNELS = ['reels', 'dm', 'hn', 'reddit', 'direct'] as const;
+// 17-2 #331 + 180 P-A3 + 322 §2: ?src= 유입 채널 화이트리스트 7종(reddit·ext·obsidian 추가). 임의 문자열은 other로 정규화(PII·사용자 ID 원문 전송 금지).
+export const SOURCE_CHANNELS = ['reels', 'dm', 'hn', 'reddit', 'direct', 'ext', 'obsidian'] as const;
 export type SourceChannel = (typeof SOURCE_CHANNELS)[number] | 'other';
 const ALLOWED_SOURCE_CHANNELS = new Set<string>(SOURCE_CHANNELS);
 const ALLOWED_SAMPLE_SLUGS = new Set<string>(['cheatsheet', 'minutes', 'report']);

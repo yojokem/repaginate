@@ -13,8 +13,8 @@ const ALLOWED_EVENTS = new Set([
 const ALLOWED_PRESETS = new Set(['2col', 'outline', 'report']);
 const ALLOWED_BYTES = new Set(['<4k', '4k-16k', '16k-64k']);
 const ALLOWED_MS = new Set(['<300', '300-1000', '>1000']);
-// #331 + 180 P-A3: ?src= 유입 채널 고정 화이트리스트 5종. 임의 문자열(이메일·ID 등 PII 포함)은 other로 정규화해 원문 기록 0.
-const ALLOWED_SRC = new Set(['reels', 'dm', 'hn', 'reddit', 'direct']);
+// #331 + 180 P-A3 + 322 §2: ?src= 유입 채널 고정 화이트리스트 7종(ext·obsidian 추가). 임의 문자열(이메일·ID 등 PII 포함)은 other로 정규화해 원문 기록 0.
+const ALLOWED_SRC = new Set(['reels', 'dm', 'hn', 'reddit', 'direct', 'ext', 'obsidian']);
 const ALLOWED_VIA = new Set(['prefill', 'button']);
 const ALLOWED_SAMPLE = new Set(['cheatsheet', 'minutes', 'report']);
 
