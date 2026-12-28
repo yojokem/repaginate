@@ -12,14 +12,20 @@ export interface OutlineItem {
 const FENCE_LINE = /^\s{0,3}(`{3,}|~{3,})/;
 const ATX = /^\s{0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 
+const ESC = /\\([!-\/:-@[-`{-~])/g; // CommonMark 백슬래시 이스케이프 (ASCII 구두점)
+const ESC_BASE = 0xe000; // 사용자 영역 문자로 잠시 보호했다가 복원
+const MAX_HEADING = 512; // 325 LOW-325-3: 제목 원문 처리 상한(65,536 B 안 수 초 정지 방지)
+
 function plainOutsideCode(s: string): string {
   return s
+    .replace(ESC, (_, c: string) => String.fromCharCode(ESC_BASE + c.charCodeAt(0)))
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(\*|_)(.+?)\1/g, '$2')
     .replace(/~~(.+?)~~/g, '$1')
-    .replace(/<[^>]*>/g, '');
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - ESC_BASE));
 }
 
 /** 인라인 코드 내용은 글자 그대로 두고(태그처럼 보여도 텍스트), 나머지만 마크업 제거. */
@@ -46,7 +52,8 @@ function slugBase(text: string): string {
 /** Markdown에서 제목 목록을 뽑는다. 멱등·결정적. */
 export function extractOutline(markdown: string, maxLevel = 6): OutlineItem[] {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
-  const used = new Map<string, number>();
+  const used = new Set<string>();
+  const next = new Map<string, number>();
   const out: OutlineItem[] = [];
   let fence: string | null = null;
   lines.forEach((line, i) => {
@@ -63,12 +70,18 @@ export function extractOutline(markdown: string, maxLevel = 6): OutlineItem[] {
     if (!m) return;
     const level = m[1].length;
     if (level > maxLevel) return;
-    const text = plainText(m[2] ?? '');
+    const raw = (m[2] ?? '').slice(0, MAX_HEADING);
+    if (/^#+$/.test(raw)) return; // 325 LOW-325-4: '# ###' = 닫는 # 만 있는 빈 제목
+    const text = plainText(raw);
     if (!text) return;
+    // 325 MED-325-1: 후보 id가 이미 쓰였으면 숫자를 올려 재시도(GitHub slugger 방식).
     const base = slugBase(text);
-    const n = used.get(base) ?? 0;
-    used.set(base, n + 1);
-    out.push({ level, text, id: n === 0 ? base : `${base}-${n}`, line: i });
+    let n = next.get(base) ?? 0;
+    let id = n === 0 ? base : `${base}-${n}`;
+    while (used.has(id)) id = `${base}-${++n}`;
+    next.set(base, n + 1);
+    used.add(id);
+    out.push({ level, text, id, line: i });
   });
   return out;
 }
@@ -89,7 +102,8 @@ export function outlineToHtml(items: OutlineItem[]): string {
   let html = '';
   let depth = 0;
   for (const it of items) {
-    const d = it.level - min + 1;
+    // 325 LOW-325-2: 단계 건너뛰기 시 ul 바로 아래 ul 금지 → 깊이는 직전 +1까지만.
+    const d = Math.min(it.level - min + 1, depth + 1);
     if (d > depth) {
       while (depth < d) {
         html += '<ul>';
