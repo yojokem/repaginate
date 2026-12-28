@@ -13,19 +13,30 @@ const FENCE_LINE = /^\s{0,3}(`{3,}|~{3,})/;
 const ATX = /^\s{0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 
 const ESC = /\\([!-\/:-@[-`{-~])/g; // CommonMark 백슬래시 이스케이프 (ASCII 구두점)
-const ESC_BASE = 0xe000; // 사용자 영역 문자로 잠시 보호했다가 복원
 const MAX_HEADING = 512; // 325 LOW-325-3: 제목 원문 처리 상한(65,536 B 안 수 초 정지 방지)
 
+// 334 LOW-334-1: 이스케이프 보호 표식은 입력에 없는 사용자 영역 문자 1자 + 순번 + 같은 문자.
+// 입력이 원래 가진 U+E000대 문자는 손대지 않는다(입력 ≤ 512 단위 < 후보 6,400자라 빈 문자가 늘 있음).
+function freeMark(s: string): string {
+  for (let c = 0xe000; c <= 0xf8ff; c++) {
+    const ch = String.fromCharCode(c);
+    if (!s.includes(ch)) return ch;
+  }
+  return '\u0000'; // 도달 불가(상한 512)
+}
+
 function plainOutsideCode(s: string): string {
+  const mark = freeMark(s);
+  const saved: string[] = [];
   return s
-    .replace(ESC, (_, c: string) => String.fromCharCode(ESC_BASE + c.charCodeAt(0)))
+    .replace(ESC, (_, c: string) => `${mark}${saved.push(c) - 1}${mark}`)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(\*|_)(.+?)\1/g, '$2')
     .replace(/~~(.+?)~~/g, '$1')
     .replace(/<[^>]*>/g, '')
-    .replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - ESC_BASE));
+    .replace(new RegExp(`${mark}(\\d+)${mark}`, 'g'), (_, k: string) => saved[Number(k)] ?? '');
 }
 
 /** 인라인 코드 내용은 글자 그대로 두고(태그처럼 보여도 텍스트), 나머지만 마크업 제거. */
@@ -70,7 +81,8 @@ export function extractOutline(markdown: string, maxLevel = 6): OutlineItem[] {
     if (!m) return;
     const level = m[1].length;
     if (level > maxLevel) return;
-    const raw = (m[2] ?? '').slice(0, MAX_HEADING);
+    let raw = (m[2] ?? '').slice(0, MAX_HEADING);
+    if (/[\ud800-\udbff]$/.test(raw)) raw = raw.slice(0, -1); // 334 LOW-334-2: 잘린 서로게이트 짝 제거
     if (/^#+$/.test(raw)) return; // 325 LOW-325-4: '# ###' = 닫는 # 만 있는 빈 제목
     const text = plainText(raw);
     if (!text) return;

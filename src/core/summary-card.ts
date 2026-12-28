@@ -24,7 +24,8 @@ export function typstString(s: string): string {
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
     .replace(/\t/g, '\\t')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''); // 342 LOW-342-4: 양방향 제어 문자 제거
   return `"${body}"`;
 }
 
@@ -42,7 +43,13 @@ export function buildSummaryCard(markdown: string, isPro = false): SummaryCard {
   const truncated = rest.length > items.length;
 
   const min = items.length ? Math.min(...items.map((x) => x.level)) : 1;
-  const lines = items.map((it) => `${'  '.repeat(it.level - min)}- #${typstString(clip(it.text))}`);
+  // 342 LOW-342-3: 깊이는 직전 항목 +1까지만(첫 항목은 0) → 부모 없는 들여쓰기 0. 둘째 이후 H1은 최상위 항목.
+  let prev = -1;
+  const lines = items.map((it) => {
+    const d = Math.min(it.level - min, prev + 1);
+    prev = d;
+    return `${'  '.repeat(d)}- #${typstString(clip(it.text))}`;
+  });
   if (truncated) lines.push(`- #${typstString(`… 외 ${rest.length - items.length}개`)}`);
 
   const footer = isPro
