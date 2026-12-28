@@ -14,17 +14,18 @@ export interface SyncStore {
   getSession(sidHmac: string): Promise<{ userId: string; expiresAt: number } | null>;
   deleteSession(sidHmac: string): Promise<void>;
   listDocs(userId: string): Promise<Array<{ id: string; ver: number; bytes: number; updatedAt: number }>>;
-  getDocMeta(userId: string, id: string): Promise<{ ver: number } | null>;
+  getDocMeta(userId: string, id: string): Promise<{ ver: number; blobKey: string } | null>;
   countDocs(userId: string): Promise<number>;
   /**
    * MED-358-3: 조건부 기록. expectVer=null → 행이 없을 때만 INSERT, 숫자 → ver=expectVer일 때만 UPDATE.
-   * D1: INSERT … ON CONFLICT DO NOTHING / UPDATE … WHERE ver = ? — changes 0이면 false(→ 409).
+   * D1: INSERT … ON CONFLICT DO NOTHING / UPDATE … SET ver=?, blob_key=? … WHERE ver = ? — changes 0이면 false(→ 409).
+   * MED-364-1: blobKey를 같은 문장에서 함께 기록(메타와 blob 키가 어긋나지 않음).
    */
-  putDocMeta(userId: string, id: string, expectVer: number | null, ver: number, bytes: number, now: number): Promise<boolean>;
-  deleteDoc(userId: string, id: string): Promise<{ ver: number } | null>; // 삭제된 행의 ver(RETURNING), 없으면 null
-  deleteUser(userId: string): Promise<Array<{ id: string; ver: number }>>; // CASCADE, 삭제된 문서 반환
+  putDocMeta(userId: string, id: string, expectVer: number | null, ver: number, blobKey: string, bytes: number, now: number): Promise<boolean>;
+  deleteDoc(userId: string, id: string): Promise<{ ver: number; blobKey: string } | null>; // 삭제된 행(RETURNING), 없으면 null
+  deleteUser(userId: string): Promise<Array<{ id: string; blobKey: string }>>; // CASCADE, 삭제된 문서 반환
 }
-/** R2 어댑터 포트 — 키는 `${userId}/${docId}/${ver}`(MED-358-3: 버전별 키, 동시 PUT이 서로의 blob을 덮지 않음). */
+/** R2 어댑터 포트 — 키는 `${userId}/${docId}/${ver}-${nonce}`(MED-364-1: 요청마다 고유, 같은 버전으로 경쟁해도 서로의 blob을 덮거나 지우지 않음). */
 export interface BlobStore {
   put(key: string, body: Uint8Array): Promise<void>;
   get(key: string): Promise<Uint8Array | null>;
@@ -166,7 +167,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
     const s = sidH ? await d.store.getSession(sidH) : null;
     if (!s || s.expiresAt <= now()) return err(401, 'session');
     const uid = s.userId;
-    const key = (id: string, ver: number) => `${uid}/${id}/${ver}`;
+    const blobKey = (id: string, ver: number) => `${uid}/${id}/${ver}-${b64url(random(12))}`; // MED-364-1
 
     switch (r.id) {
       case 'auth.logout':
@@ -176,7 +177,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         return json(200, { docs: await d.store.listDocs(uid) });
       case 'docs.get': {
         const m = await d.store.getDocMeta(uid, r.params.id);
-        const b = m ? await d.blobs.get(key(r.params.id, m.ver)) : null;
+        const b = m ? await d.blobs.get(m.blobKey) : null;
         if (!m || !b) return err(404, 'not_found');
         return new Response(b.slice().buffer as ArrayBuffer, { status: 200, headers: { 'Content-Type': 'application/octet-stream', ETag: etag(m.ver), 'Cache-Control': 'no-store' } });
       }
@@ -194,24 +195,25 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         if (v.status === 429) return err(429, 'doc_quota'); // LOW: rate_limited와 코드 분리
         if (v.status === 428) return err(428, 'if_match_required');
         if (v.status === 409) return err(409, 'conflict');
-        // MED-358-3: 새 버전 키에 먼저 쓰고, 메타는 조건부로 확정. 경쟁에서 지면 자기 blob만 지우고 409.
+        // MED-358-3·364-1: 요청 고유 키에 먼저 쓰고, 메타(ver+blobKey)는 조건부로 확정. 지면 자기 키만 지우고 409.
         const next = v.nextVer as number;
-        await d.blobs.put(key(r.params.id, next), body);
-        if (!(await d.store.putDocMeta(uid, r.params.id, m ? m.ver : null, next, body.byteLength, now()))) {
-          await d.blobs.delete(key(r.params.id, next));
+        const k = blobKey(r.params.id, next);
+        await d.blobs.put(k, body);
+        if (!(await d.store.putDocMeta(uid, r.params.id, m ? m.ver : null, next, k, body.byteLength, now()))) {
+          await d.blobs.delete(k);
           return err(409, 'conflict');
         }
-        if (m) await d.blobs.delete(key(r.params.id, m.ver)); // 이전 버전 정리
+        if (m) await d.blobs.delete(m.blobKey); // 이전 버전 정리(메타가 가리키던 키)
         return json(v.status, { ver: next }, { ETag: etag(next) });
       }
       case 'docs.delete': {
         const gone = await d.store.deleteDoc(uid, r.params.id);
         if (!gone) return err(404, 'not_found');
-        await d.blobs.delete(key(r.params.id, gone.ver));
+        await d.blobs.delete(gone.blobKey);
         return new Response(null, { status: 204 });
       }
       case 'account.delete': {
-        for (const g of await d.store.deleteUser(uid)) await d.blobs.delete(key(g.id, g.ver));
+        for (const g of await d.store.deleteUser(uid)) await d.blobs.delete(g.blobKey);
         return new Response(null, { status: 204, headers: { 'Set-Cookie': CLEAR_COOKIE } });
       }
     }

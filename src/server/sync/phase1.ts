@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS docs (
   id TEXT NOT NULL,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   ver INTEGER NOT NULL,
+  blob_key TEXT NOT NULL,
   bytes INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, id)

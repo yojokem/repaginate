@@ -8,7 +8,7 @@ const ID = 'abcdEFGH12345678';
 function memStore(): SyncStore & { tokens: Map<string, unknown>; sessions: Map<string, unknown> } {
   const rate = new Map<string, number>(), tokens = new Map<string, { emailHmac: string; expiresAt: number }>();
   const users = new Map<string, string>(), sessions = new Map<string, { userId: string; expiresAt: number }>();
-  const docs = new Map<string, { id: string; ver: number; bytes: number; updatedAt: number }>();
+  const docs = new Map<string, { id: string; ver: number; blobKey: string; bytes: number; updatedAt: number }>();
   return {
     tokens, sessions,
     async rateHit(k, w) { const c = (rate.get(`${k}|${w}`) ?? 0) + 1; rate.set(`${k}|${w}`, c); return c; },
@@ -18,17 +18,17 @@ function memStore(): SyncStore & { tokens: Map<string, unknown>; sessions: Map<s
     async putSession(s, u, x) { sessions.set(s, { userId: u, expiresAt: x }); },
     async getSession(s) { return sessions.get(s) ?? null; },
     async deleteSession(s) { sessions.delete(s); },
-    async listDocs(u) { return [...docs.entries()].filter(([k]) => k.startsWith(`${u}/`)).map(([, v]) => v); },
-    async getDocMeta(u, id) { const v = docs.get(`${u}/${id}`); return v ? { ver: v.ver } : null; },
+    async listDocs(u) { return [...docs.entries()].filter(([k]) => k.startsWith(`${u}/`)).map(([, { id, ver, bytes, updatedAt }]) => ({ id, ver, bytes, updatedAt })); },
+    async getDocMeta(u, id) { const v = docs.get(`${u}/${id}`); return v ? { ver: v.ver, blobKey: v.blobKey } : null; },
     async countDocs(u) { return [...docs.keys()].filter((k) => k.startsWith(`${u}/`)).length; },
-    async putDocMeta(u, id, expect, ver, bytes, now) {
+    async putDocMeta(u, id, expect, ver, blobKey, bytes, now) {
       const cur = docs.get(`${u}/${id}`);
       if (expect === null ? cur !== undefined : cur?.ver !== expect) return false; // 동기 비교 = 원자적
-      docs.set(`${u}/${id}`, { id, ver, bytes, updatedAt: now });
+      docs.set(`${u}/${id}`, { id, ver, blobKey, bytes, updatedAt: now });
       return true;
     },
-    async deleteDoc(u, id) { const v = docs.get(`${u}/${id}`); docs.delete(`${u}/${id}`); return v ? { ver: v.ver } : null; },
-    async deleteUser(u) { const out: Array<{ id: string; ver: number }> = []; for (const [k, v] of docs) if (k.startsWith(`${u}/`)) { out.push({ id: v.id, ver: v.ver }); docs.delete(k); } for (const [k, v] of sessions) if (v.userId === u) sessions.delete(k); return out; },
+    async deleteDoc(u, id) { const v = docs.get(`${u}/${id}`); docs.delete(`${u}/${id}`); return v ? { ver: v.ver, blobKey: v.blobKey } : null; },
+    async deleteUser(u) { const out: Array<{ id: string; blobKey: string }> = []; for (const [k, v] of docs) if (k.startsWith(`${u}/`)) { out.push({ id: v.id, blobKey: v.blobKey }); docs.delete(k); } for (const [k, v] of sessions) if (v.userId === u) sessions.delete(k); return out; },
   };
 }
 function memBlobs(): BlobStore & { m: Map<string, Uint8Array> } {
@@ -128,6 +128,27 @@ describe('phase1 http (0012)', () => {
     expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([won]));
     expect(s.blobs.m.size).toBe(1);
   });
+  it('MED-364-1: race where loser writes blob last and meta is decided first → winner kept intact', async () => {
+    for (const winnerFirst of [true, false]) {
+      const s = setup();
+      const C = { Cookie: `rp_sid=${await s.login()}` };
+      await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+      // 두 blob.put이 모두 끝난 뒤에야 첫 putDocMeta가 진행되도록 지연(실 R2/D1 지연 순서 재현)
+      let puts = 0, release!: () => void;
+      const bothPut = new Promise<void>((res) => { release = res; });
+      const origPut = s.blobs.put.bind(s.blobs), origMeta = s.store.putDocMeta.bind(s.store);
+      s.blobs.put = async (k, b) => { await origPut(k, b); if (++puts === 2) release(); };
+      s.store.putDocMeta = async (...a) => { await bothPut; return origMeta(...a); };
+      const mk = (x: number) => s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([x]), headers: { ...C, 'If-Match': '"1"' } });
+      const [a, b] = winnerFirst ? await Promise.all([mk(2), mk(3)]) : (await Promise.all([mk(3), mk(2)])).reverse();
+      expect([a.status, b.status].sort()).toEqual([200, 409]);
+      const won = a.status === 200 ? 2 : 3;
+      const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+      expect(g.status).toBe(200);
+      expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([won]));
+      expect(s.blobs.m.size).toBe(1);
+    }
+  });
   it('LOW-358-2: no Content-Length, over limit → 413 while streaming', async () => {
     const s = setup();
     const C = { Cookie: `rp_sid=${await s.login()}` };
@@ -167,7 +188,7 @@ describe('phase1 http (0012)', () => {
     expect((await put(new Uint8Array(LIMITS.maxDocBytes + 1), { 'If-Match': '"2"' })).status).toBe(413);
     expect((await s.call('DELETE', `/api/docs/${ID}`, { headers: C })).status).toBe(204);
     expect(s.blobs.m.size).toBe(0);
-    for (let i = 0; i < LIMITS.maxDocs; i++) await s.store.putDocMeta((await s.store.getSession([...s.store.sessions.keys()][0]))!.userId, `doc${String(i).padStart(13, '0')}`, null, 1, 1, 0);
+    for (let i = 0; i < LIMITS.maxDocs; i++) await s.store.putDocMeta((await s.store.getSession([...s.store.sessions.keys()][0]))!.userId, `doc${String(i).padStart(13, '0')}`, null, 1, `k${i}`, 1, 0);
     const q = await put(new Uint8Array([1]));
     expect(q.status).toBe(429);
     expect(await q.json()).toEqual({ error: 'doc_quota' });
