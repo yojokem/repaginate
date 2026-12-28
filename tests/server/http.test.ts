@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../../src/server/sync/phase1';
-import { RATE, SID_RE, checkOrigin, createSyncHandler, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
+import { ORPHAN_TTL_MS, RATE, SID_RE, checkOrigin, createSyncHandler, isSweepableOrphan, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
 
 const ORIGIN = 'https://repaginate.app';
 const ID = 'abcdEFGH12345678';
@@ -37,9 +37,9 @@ function memBlobs(): BlobStore & { m: Map<string, Uint8Array> } {
 }
 
 function setup() {
-  const store = memStore(), blobs = memBlobs(), sent: string[] = [];
+  const store = memStore(), blobs = memBlobs(), sent: string[] = [], orphans: string[] = [];
   let t = 1_000_000;
-  const h = createSyncHandler({ store, blobs, mailer: { async sendMagicLink(_e, tok) { sent.push(tok); } }, secret: 'x'.repeat(32), origin: ORIGIN, now: () => t });
+  const h = createSyncHandler({ store, blobs, mailer: { async sendMagicLink(_e, tok) { sent.push(tok); } }, secret: 'x'.repeat(32), origin: ORIGIN, now: () => t, onOrphan: (k) => orphans.push(k) });
   const call = (method: string, path: string, o: { body?: BodyInit; headers?: Record<string, string>; duplex?: boolean } = {}) =>
     h(new Request(`${ORIGIN}${path}`, { method, body: o.body, headers: { Origin: ORIGIN, ...(o.headers ?? {}) }, ...(o.duplex ? { duplex: 'half' } : {}) } as RequestInit));
   const jsonPost = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -50,7 +50,7 @@ function setup() {
     expect(res.status).toBe(204);
     return /rp_sid=([^;]+)/.exec(res.headers.get('Set-Cookie') ?? '')![1];
   }
-  return { store, blobs, sent, call, jsonPost, login, tick: (ms: number) => { t += ms; } };
+  return { store, blobs, sent, orphans, call, jsonPost, login, tick: (ms: number) => { t += ms; } };
 }
 
 describe('phase1 http (0012)', () => {
@@ -148,6 +148,34 @@ describe('phase1 http (0012)', () => {
       expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([won]));
       expect(s.blobs.m.size).toBe(1);
     }
+  });
+  it('0023: blob cleanup failure keeps committed response, reports orphan key; meta error reclaims own blob', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C })).status).toBe(201);
+    const first = [...s.blobs.m.keys()][0];
+    const origDel = s.blobs.delete.bind(s.blobs);
+    s.blobs.delete = async () => { throw new Error('r2 down'); };
+    const r = await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } });
+    expect(r.status).toBe(200); // 이전 blob 삭제 실패가 확정된 기록을 500으로 바꾸지 않음
+    expect(s.orphans).toEqual([first]);
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([2])); // 잔존 blob은 GET에서 무시
+    s.blobs.delete = origDel;
+    const origMeta = s.store.putDocMeta.bind(s.store);
+    s.store.putDocMeta = async () => { throw new Error('d1 down'); };
+    const before = s.blobs.m.size;
+    await expect(s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([3]), headers: { ...C, 'If-Match': '"2"' } })).rejects.toThrow('d1 down');
+    expect(s.blobs.m.size).toBe(before); // 자기 nonce blob 회수
+    s.store.putDocMeta = origMeta;
+  });
+  it('0023: isSweepableOrphan: live key never, young never, bad shape never', () => {
+    const k = 'u1/abcdEFGH12345678/2-AAAAAAAAAAAAAAAA';
+    expect(isSweepableOrphan(k, null, 0, ORPHAN_TTL_MS)).toBe(true);
+    expect(isSweepableOrphan(k, k, 0, ORPHAN_TTL_MS * 9)).toBe(false);
+    expect(isSweepableOrphan(k, null, 0, ORPHAN_TTL_MS - 1)).toBe(false);
+    expect(isSweepableOrphan('u1/abcdEFGH12345678/2', null, 0, ORPHAN_TTL_MS)).toBe(false);
+    expect(isSweepableOrphan('../x/2-AAAAAAAAAAAAAAAA', null, 0, ORPHAN_TTL_MS)).toBe(false);
   });
   it('LOW-358-2: no Content-Length, over limit → 413 while streaming', async () => {
     const s = setup();

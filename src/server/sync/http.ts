@@ -41,6 +41,21 @@ export interface SyncDeps {
   origin: string; // 예: https://repaginate.app
   now?: () => number; // ms
   random?: (n: number) => Uint8Array;
+  /** 0023: 정리 실패로 남은 blob 키 보고(로그·큐용, 선택). 본문·이메일은 넘기지 않는다. */
+  onOrphan?: (key: string) => void;
+}
+
+/** 0023: orphan nonce blob 보존 기한. 이보다 오래됐고 메타가 가리키지 않는 키만 정리 대상. */
+export const ORPHAN_TTL_MS = 24 * 3_600_000;
+
+/**
+ * 0023: R2 정리 작업(cron·lifecycle)용 순수 판정. 메타가 가리키는 키(liveKey)는 절대 대상 아님,
+ * 업로드 후 TTL 미만도 대상 아님(진행 중 PUT의 blob 보호). 키 형식이 다르면 대상 아님(보수적).
+ */
+export function isSweepableOrphan(key: string, liveKey: string | null, uploadedAt: number, now: number, ttlMs = ORPHAN_TTL_MS): boolean {
+  if (key === liveKey) return false;
+  if (!/^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/\d+-[A-Za-z0-9_-]{16}$/.test(key)) return false;
+  return now - uploadedAt >= ttlMs;
 }
 
 export const SID_RE = /^[A-Za-z0-9_-]{22,}$/; // MED-348-8
@@ -122,6 +137,10 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
   const now = d.now ?? Date.now;
   const random = d.random ?? csprng;
   const H = (v: string) => hmacHex(d.secret, v);
+  /** 0023: blob 정리는 최선 노력. 실패해도 이미 확정된 응답을 바꾸지 않고 키만 보고(GET은 메타 키만 읽으므로 잔존 blob은 무시됨). */
+  async function dropBlob(key: string): Promise<void> {
+    try { await d.blobs.delete(key); } catch { d.onOrphan?.(key); }
+  }
 
   async function overLimit(key: string, rule: { windowMs: number; limit: number }): Promise<boolean> {
     const w = Math.floor(now() / rule.windowMs) * rule.windowMs;
@@ -199,21 +218,24 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         const next = v.nextVer as number;
         const k = blobKey(r.params.id, next);
         await d.blobs.put(k, body);
-        if (!(await d.store.putDocMeta(uid, r.params.id, m ? m.ver : null, next, k, body.byteLength, now()))) {
-          await d.blobs.delete(k);
+        let won: boolean;
+        try { won = await d.store.putDocMeta(uid, r.params.id, m ? m.ver : null, next, k, body.byteLength, now()); }
+        catch (e) { await dropBlob(k); throw e; } // 0023: 메타 기록 예외 시 자기 blob 회수 후 전파
+        if (!won) {
+          await dropBlob(k);
           return err(409, 'conflict');
         }
-        if (m) await d.blobs.delete(m.blobKey); // 이전 버전 정리(메타가 가리키던 키)
+        if (m) await dropBlob(m.blobKey); // 이전 버전 정리(메타가 가리키던 키), 실패해도 200/201 유지
         return json(v.status, { ver: next }, { ETag: etag(next) });
       }
       case 'docs.delete': {
         const gone = await d.store.deleteDoc(uid, r.params.id);
         if (!gone) return err(404, 'not_found');
-        await d.blobs.delete(gone.blobKey);
+        await dropBlob(gone.blobKey);
         return new Response(null, { status: 204 });
       }
       case 'account.delete': {
-        for (const g of await d.store.deleteUser(uid)) await d.blobs.delete(g.blobKey);
+        for (const g of await d.store.deleteUser(uid)) await dropBlob(g.blobKey);
         return new Response(null, { status: 204, headers: { 'Set-Cookie': CLEAR_COOKIE } });
       }
     }
