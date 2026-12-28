@@ -100,7 +100,11 @@ export const LANDING_COPY_V1_1 = Object.freeze({
       'Pro $29 one-time · Removes the footer mark · Includes template packs released during v0.x (from Jan 19) · Full refund within 14 days, no questions asked · Refunded license keys are deactivated immediately',
     roadmapStatus:
       'First public build on Dec 24, live at repaginate.app since Dec 26. v0.1 planned Jan 5, v0.2 planned Jan 19.',
-    roadmapUpcoming: 'Coming later: HWP/HWPX and PPT/PPTX import / Mind map export / Cloud sync',
+    roadmapUpcoming: Object.freeze([
+      'HWP/HWPX and PPT/PPTX import',
+      'Mind map export',
+      'Cloud sync',
+    ]),
   }),
 });
 

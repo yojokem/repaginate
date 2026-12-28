@@ -21,6 +21,8 @@ python3 scripts/fonts/build-subset.py \
   --out-dir public/fonts
 ```
 
+해시 재현(fonts.lock.json SHA-256 일치)은 `scripts/fonts/fetch-and-build.sh` 경로 전용이다. 위 단독 실행은 head.modified가 빌드 시각으로 찍혀 크기만 같고 SHA-256은 달라진다(LOW-429-1).
+
 ## 검증만 (CI 게이트와 같은 경로)
 
 ```bash

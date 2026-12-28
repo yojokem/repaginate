@@ -137,6 +137,7 @@ describe('AC-3 (182 · 231 · 235 C-1-4 · #476) — 랜딩 카피 v1.1 · 과�
     // #roadmap 미탑재 포맷은 "출시 예정" 배지 전용
     expect(LANDING_COPY_V1_1.ko.roadmapBadge).toBe('출시 예정');
     expect(LANDING_COPY_V1_1.ko.roadmapUpcoming).toHaveLength(3);
+    expect(LANDING_COPY_V1_1.en.roadmapUpcoming).toHaveLength(3);
 
     // #476 필수 4종 + 라이선스 순서 및 링크 검증
     expect(LANDING_COPY_V1_1.ko.footerLinks.map((l) => l.href)).toEqual([
