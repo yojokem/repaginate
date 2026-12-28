@@ -14,6 +14,7 @@ const CASES = [
   { id: '0011-hwp5-escape', pages: 1 },
   { id: 'G07', src: 'tests/golden/G07.typ', pages: 10, pagesOnly: true },
   { id: 'G11', src: 'tests/golden/G11.typ', pages: 10, pagesOnly: true },
+  { id: '0018-recovery-card-dummy', pages: 1, pagesOnly: true },
 ];
 const FONT_ALLOW = [/^([A-Z]{6}\+)?RepaginateSansKR-/, /^([A-Z]{6}\+)?DejaVuSansMono/];
 const update = process.argv.includes('--update');
