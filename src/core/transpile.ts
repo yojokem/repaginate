@@ -78,6 +78,9 @@ function emitTable(lines: string[]): string {
   return `#table(\n  columns: ${cols},\n  stroke: 0.5pt + luma(190),\n  inset: 5pt,\n  ${cells.join(', ')}\n)`;
 }
 
+/** 298 #4 P1 수동 쪽 나눔 마커: `<!-- pagebreak -->` 또는 `\\newpage` (앞뒤 공백만 허용) */
+export const PAGEBREAK_LINE = /^\s*(?:<!--\s*pagebreak\s*-->|\\newpage)\s*$/;
+
 export function markdownToTypst(rawInput: string): string {
   // 84-클로드B C1: 바이트 상한은 펜스 구분 없이 전체 입력 기준으로 계산한다(기존 유지).
   // 1단계 normalizePaste(한글 구간 NFC · U+2500→U+2014 · NBSP 보존)는 아래 2단계에서
@@ -101,6 +104,11 @@ export function markdownToTypst(rawInput: string): string {
     }
     if (inFence) {
       out.push(line); // 펜스 코드 내부 원문 보존 (#270-3)
+      continue;
+    }
+    // 298 #4 P1: 펜스 밖, 줄 전체가 정확히 마커일 때만 수동 쪽 나눔 (305 \\newpage 별칭). 수평선보다 먼저 검사.
+    if (PAGEBREAK_LINE.test(line)) {
+      out.push('#pagebreak(weak: true)');
       continue;
     }
     if (/^(-{3,}|\*{3,})$/.test(line.trim())) {

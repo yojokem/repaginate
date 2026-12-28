@@ -1,4 +1,4 @@
-import type { PresetId } from '../lib/rpage-io';
+import { parseLayout, type LayoutPrefs, type PresetId } from '../lib/rpage-io';
 
 // v0.1 3종 핵심 프리셋 프리앰블 — 골든 기준선 정합 (17-2 #229·#261 · G01~G11 · manifest preset_audit)
 //  ① 번들 폰트명: RepaginateSansKR / RepaginateMono (.ttf, public/fonts/) 단일화 (#296)
@@ -37,12 +37,17 @@ export const PRESET_BASELINE = {
   },
 } as const;
 
-export function buildTypstPreamble(preset: PresetId, isPro = false): string {
+export function buildTypstPreamble(preset: PresetId, isPro = false, layout?: LayoutPrefs): string {
   const footer = isPro
     ? 'none'
     : 'align(right, text(size: 6.5pt, fill: rgb("#94a3b8"))[Typeset with Repaginate])';
 
-  const p = PRESET_BASELINE[preset];
+  const baseP = PRESET_BASELINE[preset];
+  // 298 #4 P5: 유효한 LayoutPrefs만 여백(4면 동일)·본문 글자 크기를 덮어쓴다. 없으면 골든 기준선 그대로.
+  const lp = parseLayout(layout);
+  const p = lp
+    ? { ...baseP, margin: `(top: ${lp.marginMm}mm, bottom: ${lp.marginMm}mm, x: ${lp.marginMm}mm)`, size: `${lp.fontPt}pt` }
+    : baseP;
 
   const base = `
 #set text(lang: "ko", region: "KR", font: ("${PRESET_FONTS.sans}",), size: ${p.size}, cjk-latin-spacing: auto, number-width: "tabular", fill: rgb("#0f172a"))

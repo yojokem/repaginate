@@ -4,12 +4,34 @@
 // - 파일 크기 상한 2 MB 통일 (#296 · 모바일 메모리 방어 · Phase 2 R2 2 MB 정합)
 export type PresetId = '2col' | 'outline' | 'report';
 
+/** 298 #4 P5 프리셋 미세조정 — 3단 고정값만 (스키마 1 선택 필드, 기존 파일·파서 호환) */
+export type MarginMm = 12 | 15 | 20;
+export type FontPt = 9.5 | 10 | 10.5;
+export interface LayoutPrefs {
+  marginMm: MarginMm;
+  fontPt: FontPt;
+}
+export const VALID_MARGIN_MM: readonly MarginMm[] = [12, 15, 20];
+export const VALID_FONT_PT: readonly FontPt[] = [9.5, 10, 10.5];
+
 export interface RpageV1 {
   schemaVersion: 1;
   app: 'repaginate';
   preset: PresetId;
   markdown: string;
   updatedAt: string;
+  layout?: LayoutPrefs;
+}
+
+/** 모르는 값·범위 밖 값은 버린다(에러 아님). 두 값이 모두 유효할 때만 LayoutPrefs를 돌려준다. */
+export function parseLayout(v: unknown): LayoutPrefs | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const m = o.marginMm;
+  const f = o.fontPt;
+  if (typeof m !== 'number' || !(VALID_MARGIN_MM as readonly number[]).includes(m)) return undefined;
+  if (typeof f !== 'number' || !(VALID_FONT_PT as readonly number[]).includes(f)) return undefined;
+  return { marginMm: m as MarginMm, fontPt: f as FontPt };
 }
 
 export const VALID_PRESETS: ReadonlySet<PresetId> = new Set<PresetId>(['2col', 'outline', 'report']);
@@ -24,6 +46,8 @@ interface ParsedRpage {
   markdown: string;
   /** schemaVersion > 1 — 상위 버전 포워드 호환으로 불러온 경우 true (#245 규칙 3) */
   forwardCompat: boolean;
+  /** 유효할 때만 존재 (298 #4 P5) */
+  layout?: LayoutPrefs;
 }
 
 /** .rpage JSON 본문을 검증·해석한다. */
@@ -55,10 +79,11 @@ export function parseRpage(json: string): ParsedRpage {
     ? (p.preset as PresetId)
     : '2col';
 
-  return { preset, markdown, forwardCompat };
+  const layout = parseLayout(p.layout);
+  return layout ? { preset, markdown, forwardCompat, layout } : { preset, markdown, forwardCompat };
 }
 
-export function exportRpage(preset: PresetId, markdown: string): void {
+export function buildRpagePayload(preset: PresetId, markdown: string, layout?: LayoutPrefs): RpageV1 {
   const payload: RpageV1 = {
     schemaVersion: 1,
     app: 'repaginate',
@@ -66,6 +91,13 @@ export function exportRpage(preset: PresetId, markdown: string): void {
     markdown,
     updatedAt: new Date().toISOString(),
   };
+  const valid = parseLayout(layout);
+  if (valid) payload.layout = valid;
+  return payload;
+}
+
+export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs): void {
+  const payload = buildRpagePayload(preset, markdown, layout);
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
