@@ -8,6 +8,8 @@ import { MAX_INPUT_BYTES } from '../core/transpile';
 export const HANDOFF_KEY = 't';
 /** 65,536 B 원문의 base64url 길이(약 87 KiB) + 여유. 이보다 긴 fragment는 해독하지 않는다. */
 export const MAX_HANDOFF_FRAGMENT_CHARS = 90_000;
+/** fragment 안 어느 위치든 `t=` 키(키 시작 경계) — stripHandoffFromUrl의 startsWith 기준과 동일 */
+const HANDOFF_KEY_RE = /(?:^|&)t=/;
 
 export interface HandoffResult {
   /** 해독된 원문. 없거나 손상이면 null */
@@ -53,8 +55,9 @@ export function parseHandoffFragment(hash: string): HandoffResult {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
   if (!raw) return none;
   if (raw.length > MAX_HANDOFF_FRAGMENT_CHARS) {
-    // LOW-379-1: 원문은 읽지 않고 키 존재만 본다(앞부분 탐색, 해독 0).
-    const hasKey = raw.split('&', 8).some((p) => p.startsWith(`${HANDOFF_KEY}=`));
+    // LOW-379-1: 원문은 읽지 않고 키 존재만 본다(해독 0).
+    // LOW-386-1: stripHandoffFromUrl과 같은 기준(전체 키)으로 본다 — 9번째 이후 t= 무안내 방지.
+    const hasKey = HANDOFF_KEY_RE.test(raw);
     return hasKey ? { text: null, truncated: false, tooLarge: true } : none;
   }
   let encoded: string | null = null;

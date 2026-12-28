@@ -38,4 +38,12 @@ describe('MED-379-1 · LOW-379-1 — app.ts 연결 조건', () => {
     const other = parseHandoffFragment(`#x=${'A'.repeat(MAX_HANDOFF_FRAGMENT_CHARS)}`);
     expect(other.tooLarge).toBeUndefined();
   });
+
+  it('LOW-386-1: t= 가 9번째 이후 키여도 tooLarge 신호(strip 기준과 일치)', () => {
+    const pre = Array.from({ length: 10 }, (_, i) => `k${i}=1`).join('&');
+    const hash = `#${pre}&t=${'A'.repeat(MAX_HANDOFF_FRAGMENT_CHARS)}`;
+    expect(parseHandoffFragment(hash).tooLarge).toBe(true);
+    expect(stripHandoffFromUrl(`https://repaginate.app/?src=ext${hash}`)).toBe('/?src=ext');
+    expect(parseHandoffFragment(`#${pre}&xt=${'A'.repeat(MAX_HANDOFF_FRAGMENT_CHARS)}`).tooLarge).toBeUndefined();
+  });
 });
