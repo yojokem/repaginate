@@ -8,8 +8,11 @@ import {
   RECOVERY_CARD_DUMMY_KEY,
   RECOVERY_CARD_FOOTER_MARK,
   RECOVERY_CARD_MARGIN_MM,
+  RECOVERY_CARD_MAX_KEY_LEN,
   RECOVERY_CARD_MONO_FONT,
+  resolveRecoveryKeyFontSizePt,
 } from '../../src/core/recovery-card';
+import { PRESET_FONTS } from '../../src/templates/presets';
 
 describe('420 #4 · 435-Muse · 427 SSOT · 440-클로드B: src/core/recovery-card.ts 순수 모듈 검증', () => {
   it('1. [420 #4 게이트] 기본 OFF · Pro 전용 · iOS/인앱 WebView 숨김 원칙을 엄격히 강제한다', () => {
@@ -93,5 +96,43 @@ describe('420 #4 · 435-Muse · 427 SSOT · 440-클로드B: src/core/recovery-ca
     expect(src).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|localStorage|indexedDB|sessionStorage/);
     expect(dummy).not.toMatch(/\bE2EE\b|https?:\/\/|src=|\u2014|100%\s*(로컬|local|보장)/i);
     expect(fixture).toBe(dummy);
+  });
+
+  it('5. [LOW-447-1 · LOW-447-2] 최대 128자(하이픈 포함 159자) live 키 단계 축소(11.5pt) · maxkey 픽스처 동기화 · 모노폰트 정본 대조', () => {
+    // LOW-447-2: PRESET_FONTS.mono('RepaginateMono')는 번들 파일 미존재 → DejaVu Sans Mono 명시 유지
+    expect(PRESET_FONTS.mono).toBe('RepaginateMono');
+    expect(RECOVERY_CARD_MONO_FONT).toBe('DejaVu Sans Mono');
+
+    // LOW-447-1: 길이 단계 축소 확인 (기본 18pt / 중문 14pt / 최대 128자=159자 11.5pt)
+    expect(resolveRecoveryKeyFontSizePt(RECOVERY_CARD_DUMMY_KEY.length)).toBe(18);
+    expect(resolveRecoveryKeyFontSizePt(39)).toBe(18);
+    expect(resolveRecoveryKeyFontSizePt(40)).toBe(14);
+    expect(resolveRecoveryKeyFontSizePt(79)).toBe(14);
+    expect(resolveRecoveryKeyFontSizePt(159)).toBe(11.5);
+
+    const maxRawKey = 'A1B2C3D4'.repeat(16);
+    expect(maxRawKey.length).toBe(RECOVERY_CARD_MAX_KEY_LEN);
+    const normalized = normalizeRecoveryKey(maxRawKey);
+    expect(normalized.length).toBe(159);
+
+    const liveMax = buildRecoveryCardTypst({
+      mode: 'live',
+      recoveryKey: maxRawKey,
+      issuedDate: '2027-01-19',
+    });
+    expect(liveMax.typst).toContain('size: 11.5pt,');
+    expect(liveMax.typst).toContain(normalized);
+    expect(liveMax.typst).toContain('footer: none');
+    expect(liveMax.typst).not.toContain('시안 · 미출시');
+
+    // 최대 길이 초과(129자) 거부
+    expect(() => normalizeRecoveryKey(`${maxRawKey}Z`)).toThrow('SYNTAX_PARSE_ERROR');
+
+    // 골든 실조판 재현용 maxkey 픽스처 동기화
+    const maxFixture = readFileSync(
+      new URL('../golden/typst/0018-recovery-card-maxkey.typ', import.meta.url),
+      'utf8',
+    );
+    expect(maxFixture).toBe(liveMax.typst);
   });
 });

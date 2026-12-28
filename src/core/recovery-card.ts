@@ -18,11 +18,24 @@ export const RECOVERY_CARD_DUMMY_KEY = 'XXXX-XXXX-DEMO-ONLY';
 /** 423·425·427 확정 하단 표기 정본 (EN 단일, URL·src 없음) */
 export const RECOVERY_CARD_FOOTER_MARK = 'Typeset with Repaginate';
 
-/** LOW-440-4: typst 내장 고정폭 폰트(0017 pdffonts 허용목록 DejaVuSansMono 일치) */
+/**
+ * LOW-440-4 · LOW-447-2: PRESET_FONTS.mono('RepaginateMono')는 #296 정본이나 public/fonts/ 번들 파일이 미존재하므로,
+ * 0017 pdffonts 허용목록(DejaVuSansMono)과 일치하는 typst 내장 고정폭 폰트를 명시 유지한다.
+ */
 export const RECOVERY_CARD_MONO_FONT = 'DejaVu Sans Mono';
 
 export const RECOVERY_CARD_MIN_KEY_LEN = 12;
 export const RECOVERY_CARD_MAX_KEY_LEN = 128;
+
+/**
+ * LOW-447-1: 435-Muse 기본 18pt를 유지하되, 최대 128자(하이픈 포함 159자) 장문 키에서도
+ * A4 1쪽 넘침을 방지하도록 표시 길이에 따라 고정폭 글자 크기를 단계 축소한다.
+ */
+export function resolveRecoveryKeyFontSizePt(formattedKeyLength: number): number {
+  if (formattedKeyLength <= 39) return 18;
+  if (formattedKeyLength <= 79) return 14;
+  return 11.5;
+}
 
 const SAFE_KEY_CHAR_RE = /^[A-Za-z0-9-]+$/;
 
@@ -144,7 +157,7 @@ ${bannerBlock}#v(14mm)
 )[
   #align(center, text(
     font: ("${RECOVERY_CARD_MONO_FONT}", "${PRESET_FONTS.sans}"),
-    size: 18pt,
+    size: ${resolveRecoveryKeyFontSizePt(keyText.length)}pt,
     weight: "regular",
     tracking: 0.06em,
     ${typstString(keyText)},
