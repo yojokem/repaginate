@@ -145,7 +145,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         const m = await d.store.getDocMeta(uid, r.params.id);
         const b = m ? await d.blobs.get(key(r.params.id)) : null;
         if (!m || !b) return err(404, 'not_found');
-        return new Response(b, { status: 200, headers: { 'Content-Type': 'application/octet-stream', ETag: etag(m.ver), 'Cache-Control': 'no-store' } });
+        return new Response(b.slice().buffer as ArrayBuffer, { status: 200, headers: { 'Content-Type': 'application/octet-stream', ETag: etag(m.ver), 'Cache-Control': 'no-store' } });
       }
       case 'docs.put': {
         const im = parseIfMatch(req.headers.get('If-Match'));
