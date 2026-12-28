@@ -74,4 +74,30 @@ describe('cleanNotionMarkdown', () => {
     expect(countPasteFixes('그냥 문단')).toBe(0);
     expect(countPasteFixes(`<aside>a</aside>\n[p](P%20${ID}.md)`)).toBe(2);
   });
+
+  it('~~~ 펜스 내부 원문 보존, 닫는 펜스는 같은 문자·길이 이상만 (MED-319-1)', () => {
+    const src = `~~~\n[a](p%20${ID}.md)\n\`\`\`\n[b](q%20${ID}.md)\n~~~\n[c](r%20${ID}.md)`;
+    const r = cleanNotionMarkdown(src);
+    expect(r.markdown).toBe(`~~~\n[a](p%20${ID}.md)\n\`\`\`\n[b](q%20${ID}.md)\n~~~\n[c](r.md)`);
+    expect(r.fixes.notion_id).toBe(1);
+    const long = `\`\`\`\`\n\`\`\`\n[a](p%20${ID}.md)\n\`\`\`\`\n[c](r%20${ID}.md)`;
+    expect(cleanNotionMarkdown(long).markdown).toBe(`\`\`\`\`\n\`\`\`\n[a](p%20${ID}.md)\n\`\`\`\`\n[c](r.md)`);
+  });
+
+  it('인라인 코드 안은 정리하지 않는다 (LOW-319-2)', () => {
+    const src = `\`[a](p%20${ID}.md)\` 와 [b](q%20${ID}.md)`;
+    expect(cleanNotionMarkdown(src).markdown).toBe(`\`[a](p%20${ID}.md)\` 와 [b](q.md)`);
+  });
+
+  it('닫히지 않은 <aside>는 원문 유지 (LOW-319-3)', () => {
+    const src = `<aside>\n메모\n\n본문`;
+    const r = cleanNotionMarkdown(src);
+    expect(r.markdown).toBe(src);
+    expect(r.fixes.callout).toBe(0);
+  });
+
+  it('countPasteFixes는 결과 객체 재사용 (LOW-319-4)', () => {
+    const r = cleanNotionMarkdown(`<aside>a</aside>\n[p](P%20${ID}.md)`);
+    expect(countPasteFixes(r)).toBe(2);
+  });
 });
