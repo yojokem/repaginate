@@ -412,3 +412,22 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* 0013c 연결: 목차 패널 · Rescue Badge (팔레트 변수만 사용) */
+.rp-preview { position: relative; }
+.rp-outline {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  max-width: 220px;
+  max-height: 40%;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--rp-border);
+  background: var(--rp-surface);
+  color: var(--rp-text);
+  font-size: 12px;
+}
+.rp-outline ul { margin: 0; padding-left: 14px; }
+.rp-outline-caption { margin: 0 0 4px; color: var(--rp-muted); font-size: 11px; }
+.rp-badge-slot .rescue-badge { display: inline-flex; gap: 6px; font-size: 11px; }

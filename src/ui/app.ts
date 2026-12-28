@@ -20,6 +20,8 @@ import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pr
 import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
 import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
 import { trackEvent, toByteBucket } from '../lib/analytics';
+import { parseHandoffFragment, stripHandoffFromUrl, type HandoffResult } from '../lib/handoff';
+import { buildOutlinePanel, cleanPastedText, renderRescueBadge } from './wire-ready';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -76,6 +78,20 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     const cleanPath = stripCheckoutIdFromUrl(location.href);
     if (cleanPath) {
       history.replaceState(null, '', cleanPath);
+    }
+  }
+
+  // 322 §2 · MED-379-1 ①: #t= 핸드오프는 읽자마자 history에서 지운다(checkout_id 제거 뒤 location.href 재조회로 순서대로).
+  let handoff: HandoffResult = { text: null, truncated: false };
+  if (typeof location !== 'undefined') {
+    handoff = parseHandoffFragment(location.hash);
+    const noHandoffPath = stripHandoffFromUrl(location.href);
+    if (noHandoffPath !== null && typeof history !== 'undefined') {
+      try {
+        history.replaceState(null, '', noHandoffPath);
+      } catch {
+        // replaceState 실패 시에도 copyShareableUrl이 #t=를 지운다(MED-379-1 ②)
+      }
     }
   }
 
@@ -238,6 +254,20 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
   main.append(textarea, previewWrap);
 
+  // 0013c 연결: 목차 패널(353 시안 H1~H3) · Rescue Badge 자리. outlineToHtml은 이스케이프 완료 HTML만 돌려준다.
+  const outlinePanel = document.createElement('nav');
+  outlinePanel.className = 'rp-outline';
+  outlinePanel.setAttribute('aria-label', '목차');
+  outlinePanel.hidden = true;
+  const outlineCaption = document.createElement('p');
+  outlineCaption.className = 'rp-outline-caption';
+  const outlineList = document.createElement('div');
+  outlinePanel.append(outlineCaption, outlineList);
+  previewWrap.prepend(outlinePanel);
+  const badgeSlot = document.createElement('div');
+  badgeSlot.className = 'rp-badge-slot';
+  let badgeTimer: ReturnType<typeof setTimeout> | null = null;
+
   // 4) 상태 토스트 (role="alert") & 하단 32px 푸터
   const toast = document.createElement('div');
   toast.className = 'rp-toast';
@@ -254,7 +284,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const wipeBtn = document.createElement('button');
   wipeBtn.type = 'button';
   wipeBtn.textContent = '기기 기록 지우기';
-  footer.append(statusEl, byteCounter, wipeBtn);
+  footer.append(statusEl, badgeSlot, byteCounter, wipeBtn);
 
   shell.append(header, main, toast, footer);
   root.appendChild(shell);
@@ -317,8 +347,27 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     250,
   );
 
+  function updateOutline(): void {
+    const view = buildOutlinePanel(textarea.value);
+    outlinePanel.hidden = view.empty;
+    outlineCaption.textContent = view.caption;
+    outlineList.innerHTML = view.html; // 이스케이프 완료(outlineToHtml), 원문 직접 삽입 0
+  }
+
+  function showRescueBadge(badge: ReturnType<typeof cleanPastedText>['badge']): void {
+    const el = renderRescueBadge(document as unknown as Parameters<typeof renderRescueBadge>[0], badge);
+    if (!el) return;
+    badgeSlot.replaceChildren(el as unknown as Node);
+    if (badgeTimer) clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => {
+      badgeTimer = null;
+      badgeSlot.replaceChildren();
+    }, 4_000);
+  }
+
   function triggerCompile(): void {
     updateByteCounter();
+    updateOutline();
     toast.hidden = true;
     try {
       const body = markdownToTypst(textarea.value);
@@ -406,11 +455,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     if (pasted === null) return;
     e.preventDefault();
     userInteracted = true;
+    const cleaned = cleanPastedText(pasted); // 0013c: 붙여넣은 조각만 정리(편집기 전체 재정리 0)
     const next = insertTextAtSelection(
       textarea.value,
       textarea.selectionStart ?? textarea.value.length,
       textarea.selectionEnd ?? textarea.value.length,
-      pasted,
+      cleaned.markdown,
     );
     textarea.value = next.value;
     textarea.setSelectionRange(next.cursor, next.cursor);
@@ -419,6 +469,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       trackEvent('paste_input', { src: sourceChannel });
     }
     triggerCompile();
+    showRescueBadge(cleaned.badge);
   });
 
   textarea.addEventListener('input', () => {
@@ -509,8 +560,13 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   // 초기 상태: 180 P-A1 샘플 프리필 쿼리(?preset=&sample=&src=)가 있으면 우선 적용하고, 없으면 첫 3초 샘플(#240/#273)을 렌더한다.
   // (#314 R1: load 이벤트 직후 Alt+숫자 전환이나 프리필 진입이 초안 복원 콜백에 덮여 사라지는 경합 방지)
-  const prefillApplied = prefill.sampleDoc !== null;
-  if (prefill.sampleDoc) {
+  const handoffApplied = handoff.text !== null;
+  const prefillApplied = prefill.sampleDoc !== null || handoffApplied;
+  if (handoff.text !== null) {
+    // 322 §2: 확장·런처 원문이 샘플·초안보다 우선. 원문은 편집기에만 두고 기록·전송 0.
+    preset = prefill.preset ?? SAMPLE_DOCS[0].id;
+    textarea.value = handoff.text;
+  } else if (prefill.sampleDoc) {
     preset = prefill.preset ?? prefill.sampleDoc.id;
     textarea.value = prefill.sampleDoc.markdown;
   } else {
@@ -519,6 +575,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
   syncPresetButtons();
   triggerCompile();
+  // LOW-379-1: 64 KiB 초과는 TRUNCATE_64K 안내와 같은 토스트로 알린다(무안내 0). triggerCompile이 토스트를 닫으므로 그 뒤에 띄운다.
+  if (handoff.truncated) {
+    showToast('INPUT_TOO_LARGE', '보낸 글이 64 KB를 넘어 앞 64 KB만 불러왔어요.');
+  } else if (handoff.tooLarge) {
+    showToast('INPUT_TOO_LARGE', '보낸 글이 너무 커서 불러오지 못했어요. 64 KB 이하로 나눠 보내 주세요.');
+  }
   trackEvent('page_view', { src: sourceChannel });
   if (prefill.sampleDoc) {
     trackEvent('sample_load', {
@@ -541,6 +603,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   return () => {
     window.removeEventListener('keydown', onKeyDown);
     if (draftTimer) clearTimeout(draftTimer);
+    if (badgeTimer) clearTimeout(badgeTimer);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     proModal.destroy();
     controller.dispose();

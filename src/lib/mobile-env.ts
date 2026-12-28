@@ -1,5 +1,6 @@
 import type { PresetId } from './rpage-io';
 import { stripCheckoutIdFromUrl } from './prefill';
+import { scrubHandoffHref } from './handoff';
 
 export type InAppBrowserName = 'kakaotalk' | 'instagram' | 'facebook' | 'line' | 'naver';
 
@@ -145,6 +146,7 @@ export async function copyShareableUrl(
   } catch {
     safeHref = href;
   }
+  safeHref = scrubHandoffHref(safeHref); // MED-379-1 ②: replaceState가 늦거나 실패해도 #t= 원문은 복사하지 않는다
   try {
     await clipboard.writeText(safeHref);
     return true;

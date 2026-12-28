@@ -14,6 +14,8 @@ export interface HandoffResult {
   text: string | null;
   /** 64 KiB 초과로 UTF-8 경계에서 잘랐는지 (기존 TRUNCATE_64K 안내와 같은 경로용) */
   truncated: boolean;
+  /** LOW-379-1: t= 가 있으나 fragment가 MAX_HANDOFF_FRAGMENT_CHARS를 넘어 해독하지 않았음(무안내 방지용 신호). 정상이면 생략 */
+  tooLarge?: true;
 }
 
 const ENCODER = new TextEncoder();
@@ -49,7 +51,12 @@ function decodeBase64Url(value: string): string | null {
 export function parseHandoffFragment(hash: string): HandoffResult {
   const none: HandoffResult = { text: null, truncated: false };
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (!raw || raw.length > MAX_HANDOFF_FRAGMENT_CHARS) return none;
+  if (!raw) return none;
+  if (raw.length > MAX_HANDOFF_FRAGMENT_CHARS) {
+    // LOW-379-1: 원문은 읽지 않고 키 존재만 본다(앞부분 탐색, 해독 0).
+    const hasKey = raw.split('&', 8).some((p) => p.startsWith(`${HANDOFF_KEY}=`));
+    return hasKey ? { text: null, truncated: false, tooLarge: true } : none;
+  }
   let encoded: string | null = null;
   for (const part of raw.split('&')) {
     const eq = part.indexOf('=');
@@ -67,6 +74,7 @@ export function parseHandoffFragment(hash: string): HandoffResult {
 /**
  * 원문이 히스토리·Referrer에 남지 않도록 fragment를 통째로 지운 경로를 돌려준다(history.replaceState용).
  * t= 가 없으면 null. 쿼리(?src= 등)는 보존한다.
+ * LOW-379-2: t= 가 있으면 다른 fragment 키(#top 등)까지 전부 지운다 — 원문 잔존 0이 우선이므로 의도된 동작.
  */
 export function stripHandoffFromUrl(href: string): string | null {
   try {
@@ -76,5 +84,16 @@ export function stripHandoffFromUrl(href: string): string | null {
     return `${url.pathname}${url.search}`;
   } catch {
     return null;
+  }
+}
+
+/** MED-379-1 ②: 공유·복사용 절대 URL에서 #t= fragment를 지운다. t= 가 없으면 입력 그대로. */
+export function scrubHandoffHref(href: string): string {
+  const path = stripHandoffFromUrl(href);
+  if (path === null) return href;
+  try {
+    return `${new URL(href).origin}${path}`;
+  } catch {
+    return href;
   }
 }
