@@ -177,6 +177,32 @@ describe('phase1 http (0012)', () => {
     expect(isSweepableOrphan('u1/abcdEFGH12345678/2', null, 0, ORPHAN_TTL_MS)).toBe(false);
     expect(isSweepableOrphan('../x/2-AAAAAAAAAAAAAAAA', null, 0, ORPHAN_TTL_MS)).toBe(false);
   });
+  it('LOW-371-1 (0023a): GET re-reads meta once when a winning PUT removed the old blob; same key gone → 404', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+    const origGet = s.store.getDocMeta.bind(s.store);
+    let calls = 0;
+    s.store.getDocMeta = async (u, id) => {
+      const stale = await origGet(u, id);
+      if (++calls === 1) { // 첫 조회 직후 경쟁 PUT 승리(이전 blob 삭제)
+        s.store.getDocMeta = origGet;
+        expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } })).status).toBe(200);
+        s.store.getDocMeta = async (u2, id2) => { calls++; return origGet(u2, id2); };
+      }
+      return stale;
+    };
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+    expect(g.status).toBe(200);
+    expect(g.headers.get('ETag')).toBe('"2"');
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([2]));
+    s.store.getDocMeta = origGet;
+    s.blobs.m.clear(); // 같은 키 blob 유실 → 루프 없이 404
+    let n = 0;
+    s.store.getDocMeta = async (u, id) => { n++; return origGet(u, id); };
+    expect((await s.call('GET', `/api/docs/${ID}`, { headers: C })).status).toBe(404);
+    expect(n).toBe(2);
+  });
   it('LOW-358-2: no Content-Length, over limit → 413 while streaming', async () => {
     const s = setup();
     const C = { Cookie: `rp_sid=${await s.login()}` };

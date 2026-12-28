@@ -195,8 +195,13 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
       case 'docs.list':
         return json(200, { docs: await d.store.listDocs(uid) });
       case 'docs.get': {
-        const m = await d.store.getDocMeta(uid, r.params.id);
-        const b = m ? await d.blobs.get(m.blobKey) : null;
+        let m = await d.store.getDocMeta(uid, r.params.id);
+        let b = m ? await d.blobs.get(m.blobKey) : null;
+        if (m && !b) {
+          // LOW-371-1(0022 이식): 옛 메타를 읽은 직후 승리한 PUT이 이전 blob을 지운 경우. 메타 1회 재조회, 키가 바뀌었을 때만 재시도.
+          const m2 = await d.store.getDocMeta(uid, r.params.id);
+          if (m2 && m2.blobKey !== m.blobKey) { m = m2; b = await d.blobs.get(m2.blobKey); }
+        }
         if (!m || !b) return err(404, 'not_found');
         return new Response(b.slice().buffer as ArrayBuffer, { status: 200, headers: { 'Content-Type': 'application/octet-stream', ETag: etag(m.ver), 'Cache-Control': 'no-store' } });
       }
