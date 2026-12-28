@@ -128,6 +128,36 @@ describe('phase1 http (0012)', () => {
     expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([won]));
     expect(s.blobs.m.size).toBe(1);
   });
+  it('LOW-371-1: GET racing a winning PUT re-reads meta once → 200 new version, not 404', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+    const orig = s.blobs.get.bind(s.blobs);
+    let raced = false;
+    s.blobs.get = async (k) => {
+      if (!raced && k.endsWith('/1')) { // GET이 ver 1 메타를 읽은 뒤, blob 읽기 직전에 PUT이 이김
+        raced = true;
+        expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } })).status).toBe(200);
+      }
+      return orig(k);
+    };
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+    expect(raced).toBe(true);
+    expect(g.status).toBe(200);
+    expect(g.headers.get('ETag')).toBe('"2"');
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([2]));
+  });
+  it('LOW-371-1: meta present but blob missing at same ver → 404 after one re-read, no loop', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+    s.blobs.m.clear();
+    let reads = 0;
+    const orig = s.store.getDocMeta.bind(s.store);
+    s.store.getDocMeta = async (u, id) => { reads++; return orig(u, id); };
+    expect((await s.call('GET', `/api/docs/${ID}`, { headers: C })).status).toBe(404);
+    expect(reads).toBe(2);
+  });
   it('LOW-358-2: no Content-Length, over limit → 413 while streaming', async () => {
     const s = setup();
     const C = { Cookie: `rp_sid=${await s.login()}` };
