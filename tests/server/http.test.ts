@@ -169,6 +169,26 @@ describe('phase1 http (0012)', () => {
     expect(s.blobs.m.size).toBe(before); // 자기 nonce blob 회수
     s.store.putDocMeta = origMeta;
   });
+  it('LOW-461-1 (0023b): putDocMeta commits then throws → k kept, 200 new body; re-read fails → k kept, reported', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C })).status).toBe(201);
+    const origMeta = s.store.putDocMeta.bind(s.store);
+    s.store.putDocMeta = async (...a) => { await origMeta(...a); throw new Error('d1 response lost'); };
+    const r = await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } });
+    expect(r.status).toBe(200);
+    expect(s.blobs.m.size).toBe(1); // 이전 blob만 정리, 새 k 보존
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+    expect(g.status).toBe(200);
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([2]));
+    const origGet = s.store.getDocMeta.bind(s.store);
+    s.store.putDocMeta = async () => { s.store.getDocMeta = async () => { throw new Error('d1 down'); }; throw new Error('d1 down'); };
+    const before = s.blobs.m.size;
+    await expect(s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([3]), headers: { ...C, 'If-Match': '"2"' } })).rejects.toThrow('d1 down');
+    expect(s.blobs.m.size).toBe(before + 1); // 판정 불가 시 지우지 않음
+    expect(s.orphans).toHaveLength(1);
+    s.store.putDocMeta = origMeta; s.store.getDocMeta = origGet;
+  });
   it('0023: isSweepableOrphan: live key never, young never, bad shape never', () => {
     const k = 'u1/abcdEFGH12345678/2-AAAAAAAAAAAAAAAA';
     expect(isSweepableOrphan(k, null, 0, ORPHAN_TTL_MS)).toBe(true);

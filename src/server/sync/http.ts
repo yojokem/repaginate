@@ -225,7 +225,14 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         await d.blobs.put(k, body);
         let won: boolean;
         try { won = await d.store.putDocMeta(uid, r.params.id, m ? m.ver : null, next, k, body.byteLength, now()); }
-        catch (e) { await dropBlob(k); throw e; } // 0023: 메타 기록 예외 시 자기 blob 회수 후 전파
+        catch (e) {
+          // 0023b (LOW-461-1): 모호 실패(기록됐는데 예외)일 수 있으니 메타 1회 재조회 후에만 k 회수.
+          let cur: { ver: number; blobKey: string } | null;
+          try { cur = await d.store.getDocMeta(uid, r.params.id); }
+          catch { d.onOrphan?.(k); throw e; } // 판정 불가: k 보존, sweep(liveKey 제외)에 맡김
+          if (cur?.blobKey !== k) { await dropBlob(k); throw e; } // 미기록 확정: 자기 blob 회수 후 전파
+          won = true; // 기록 확정: k 보존, 이하 정상 경로(이전 blob 정리 후 200/201)
+        }
         if (!won) {
           await dropBlob(k);
           return err(409, 'conflict');
