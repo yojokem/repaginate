@@ -53,6 +53,32 @@ export function buildOutlinePanel(markdown: string, maxLevel = 3): OutlinePanelV
   return { items, html: outlineToHtml(items), empty: items.length === 0, caption: OUTLINE_CAPTION };
 }
 
+/**
+ * 0013h LOW-386-2: 목차 링크는 PDF iframe 안으로 이동할 수 없으므로 편집기 해당 제목 줄로 이동한다.
+ * href "#<id>" → items에서 같은 id를 찾아 그 줄의 시작·끝 문자 위치를 돌려준다. 없으면 null.
+ * 줄 번호는 extractOutline과 같은 규칙(\r\n·\r → \n)으로 센다. textarea.value는 이미 \n이다.
+ */
+export function outlineJumpRange(
+  markdown: string,
+  items: readonly OutlineItem[],
+  href: string,
+): { start: number; end: number } | null {
+  if (!href.startsWith('#')) return null;
+  let id: string;
+  try {
+    id = decodeURIComponent(href.slice(1));
+  } catch {
+    return null;
+  }
+  const item = items.find((x) => x.id === id);
+  if (!item) return null;
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  if (item.line < 0 || item.line >= lines.length) return null;
+  let start = 0;
+  for (let i = 0; i < item.line; i++) start += lines[i].length + 1;
+  return { start, end: start + lines[item.line].length };
+}
+
 /** DOM 최소 인터페이스(테스트용 가짜 문서 허용). */
 export interface MiniElement {
   className: string;

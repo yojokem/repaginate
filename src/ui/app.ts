@@ -21,7 +21,7 @@ import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license
 import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
 import { trackEvent, toByteBucket } from '../lib/analytics';
 import { parseHandoffFragment, stripHandoffFromUrl, type HandoffResult } from '../lib/handoff';
-import { buildOutlinePanel, cleanPastedText, renderRescueBadge } from './wire-ready';
+import { buildOutlinePanel, cleanPastedText, outlineJumpRange, renderRescueBadge } from './wire-ready';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -264,6 +264,17 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const outlineList = document.createElement('div');
   outlinePanel.append(outlineCaption, outlineList);
   previewWrap.prepend(outlinePanel);
+  let outlineItems: ReturnType<typeof buildOutlinePanel>['items'] = [];
+  // 0013h LOW-386-2: PDF iframe 안으로는 이동 불가 → 편집기 제목 줄로 이동(주소창 #은 건드리지 않음, 핸드오프 재해석 0).
+  outlineList.addEventListener('click', (ev) => {
+    const a = (ev.target as Element | null)?.closest?.('a[href^="#"]');
+    if (!a) return;
+    ev.preventDefault();
+    const r = outlineJumpRange(textarea.value, outlineItems, a.getAttribute('href') ?? '');
+    if (!r) return;
+    textarea.focus();
+    textarea.setSelectionRange(r.start, r.end);
+  });
   const badgeSlot = document.createElement('div');
   badgeSlot.className = 'rp-badge-slot';
   let badgeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -349,6 +360,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   function updateOutline(): void {
     const view = buildOutlinePanel(textarea.value);
+    outlineItems = view.items;
     outlinePanel.hidden = view.empty;
     outlineCaption.textContent = view.caption;
     outlineList.innerHTML = view.html; // 이스케이프 완료(outlineToHtml), 원문 직접 삽입 0

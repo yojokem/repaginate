@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOutlinePanel,
   cleanPastedText,
+  outlineJumpRange,
   renderRescueBadge,
   RESCUE_BADGE_TITLE,
   type MiniDocument,
@@ -77,5 +78,22 @@ describe('0013c renderRescueBadge', () => {
     expect(el.className).toBe('rescue-badge');
     expect(el.attrs.role).toBe('status');
     expect(el.children.map((c) => c.textContent)).toEqual([RESCUE_BADGE_TITLE, '링크 주소 1건을 다듬었습니다']);
+  });
+});
+
+describe('0013h outlineJumpRange (LOW-386-2)', () => {
+  const md = '본문\r\n# 가 나\n\n## B & "c"\n## B & "c"';
+  const { items } = buildOutlinePanel(md);
+  it('href id → 편집기 제목 줄 범위(CRLF 정규화)', () => {
+    const norm = md.replace(/\r\n?/g, '\n');
+    const r = outlineJumpRange(norm, items, `#${encodeURIComponent(items[0].id)}`);
+    expect(r && norm.slice(r.start, r.end)).toBe('# 가 나');
+    const r2 = outlineJumpRange(norm, items, `#${encodeURIComponent(items[2].id)}`);
+    expect(r2 && r2.start).toBe(norm.lastIndexOf('## B'));
+  });
+  it('모르는 id·잘못된 인코딩·# 없음 → null', () => {
+    expect(outlineJumpRange(md, items, '#nope')).toBeNull();
+    expect(outlineJumpRange(md, items, '#%E0%A4%A')).toBeNull();
+    expect(outlineJumpRange(md, items, 'x')).toBeNull();
   });
 });
