@@ -212,4 +212,23 @@ describe('Plan A P-A5 + LOW-P1~P3 — Polar /validate (194-클로드B · 196-Gem
     expect(a).toEqual({ ok: true, active: true, reason: 'valid', keptCache: false });
     expect(b).toEqual(a);
   });
+
+  it('8. [Polar API 2027-01 · 274·275-제미나이] HTTP 403(revoked/권한 거부)도 404와 동일하게 캐시 삭제·invalid 반환 및 /validate 단독 호출 유지', async () => {
+    const storage = createMemoryStorage();
+    writeCachedLicense(true, storage, BASE_NOW);
+    let calledUrl = '';
+    const res403 = await validatePolarLicenseKey('REVOKED-KEY-2027', {
+      organizationId: TEST_ORG_ID,
+      storage,
+      now: BASE_NOW,
+      fetchImpl: async (url) => {
+        calledUrl = url;
+        return { ok: false, status: 403, json: async () => ({ detail: 'License key revoked' }) };
+      },
+    });
+    expect(calledUrl).toBe('https://api.polar.sh/v1/customer-portal/license-keys/validate');
+    expect(calledUrl).not.toContain('/activate');
+    expect(res403).toEqual({ ok: false, active: false, reason: 'invalid', keptCache: false });
+    expect(readCachedLicense(storage, { now: BASE_NOW })).toBeNull();
+  });
 });

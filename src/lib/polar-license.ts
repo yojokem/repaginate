@@ -233,8 +233,8 @@ export async function validatePolarLicenseKey(
         };
       }
 
-      // 404(미존재·revoked·disabled·expired·불일치) 및 400(쿼터 초과 등)은 접근 차단 확정
-      if (res.status === 404 || res.status === 400 || !res.ok) {
+      // 403(Polar API 2027-01 revoked 재활성화·권한 거부 · 274·275-제미나이), 404(미존재·revoked·disabled·expired·불일치), 400(쿼터 초과 등)은 접근 차단 확정
+      if (res.status === 403 || res.status === 404 || res.status === 400 || !res.ok) {
         writeCachedLicense(false, storage, now);
         return {
           ok: false,
