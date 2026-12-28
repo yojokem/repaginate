@@ -1,0 +1,16 @@
+{
+  "note": "MED-292-1: 서브셋 폰트 출처·해시 고정. build-subset.py(recalcTimestamp=False) + fonttools 4.68.0 기준.",
+  "source": {
+    "url": "https://github.com/orioncactus/pretendard/releases/download/v1.3.9/Pretendard-1.3.9.zip",
+    "sha256": "04be351a74d6bf7d60c480a3087e51d185485d35a52023142af1df19eb8c428a",
+    "members": {
+      "public/static/alternative/Pretendard-Regular.ttf": "6d0af5258997aec7354a6e340fc2325ba321c410ca48b3af858c8c3d6e92a324",
+      "public/static/alternative/Pretendard-Bold.ttf": "c16b88c670d23e83fa1170c954cbc4822d3b8dad3c3cde15d798a94b43d97985"
+    }
+  },
+  "fonttools": "4.68.0",
+  "outputs": {
+    "RepaginateSansKR-Regular.ttf": { "bytes": 2145968, "sha256": "c5aaceb8aebcbd61d8d1b963ca5a52684e5435605b3e4f6c26f1fc4b965e23d3" },
+    "RepaginateSansKR-Bold.ttf": { "bytes": 2083288, "sha256": "71d1cef30b3974fdd498e5386500874cdeaa85e86d9e3097f5edffe748d076fa" }
+  }
+}

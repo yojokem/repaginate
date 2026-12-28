@@ -106,7 +106,8 @@ def build_one(src_ttf: Path, out_ttf: Path, unicodes: set[int]) -> None:
     options.name_legacy = True
     options.name_languages = ["*"]
 
-    font = TTFont(str(src_ttf))
+    # recalcTimestamp=False: head.modified를 원본 값으로 유지해 빌드마다 같은 바이트(SHA-256 고정, MED-292-1 F-3)
+    font = TTFont(str(src_ttf), recalcTimestamp=False)
     subsetter = subset.Subsetter(options=options)
     subsetter.populate(unicodes=unicodes)
     subsetter.subset(font)
