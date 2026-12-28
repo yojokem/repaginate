@@ -21,6 +21,10 @@ export interface Hwp5Header {
   compressed: boolean;
 }
 
+/**
+ * 주입 압축 해제 계약(MED-348-2): 출력이 maxBytes를 넘으면 반드시 throw하고, maxBytes를 넘는 바이트를 할당하지 않는다.
+ * 던진 오류는 extractHwp5Text가 S-2(DocImportSecurityError)로 정규화한다. 반환값은 호출부가 다시 상한 검사한다.
+ */
 export type Inflate = (compressed: Uint8Array, maxBytes: number) => Promise<Uint8Array>;
 
 function fail(gate: 'S-2' | 'S-10' = 'S-10'): never {
@@ -102,12 +106,18 @@ export function decodeParaText(payload: Uint8Array): string {
     .replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
 }
 
-/** 줄 첫머리를 마크다운 문법·HTML 주석·쪽 나눔 별칭으로 읽히지 않게 이스케이프. */
+/**
+ * 줄 첫머리를 마크다운 문법·HTML 주석·쪽 나눔 별칭으로 읽히지 않게 CommonMark 이스케이프.
+ * 줄 앞 공백은 제거한다(4칸 들여쓰기 코드블록 방지, LOW-348-5). 번호 목록은 `1\.`처럼 구두점을 이스케이프한다.
+ * transpile.ts가 줄 첫머리 `\`+ASCII 기호·`숫자\.`를 소비하므로 PDF에는 원문 그대로 보인다(MED-348-1).
+ */
 export function escapeLine(line: string): string {
   const t = line.replace(/\s+$/u, '');
   const m = /^(\s*)/.exec(t)!;
   const rest = t.slice(m[1].length);
-  if (/^(#|>|[-*+](\s|$)|\d+[.)]\s|`{3}|~{3}|<|\\|\||={3}|-{3}|_{3}|\*{3})/.test(rest)) return '\\' + rest;
+  const num = /^(\d+)([.)])(\s.*)$/.exec(rest);
+  if (num) return `${num[1]}\\${num[2]}${num[3]}`;
+  if (/^(#|>|[-*+](\s|$)|`{3}|~{3}|<|\\|\||={3}|-{3}|_{3}|\*{3}|=|\+)/.test(rest)) return '\\' + rest;
   return rest;
 }
 
@@ -138,7 +148,15 @@ export async function extractHwp5Text(
   for (let i = 0; i < MAX_SECTIONS; i++) {
     const raw = cfb.readStream(`BodyText/Section${i}`);
     if (!raw) break;
-    const sec = header.compressed ? await inflate(raw, limits.maxEntryUncompressedBytes) : raw;
+    let sec = raw;
+    if (header.compressed) {
+      try {
+        sec = await inflate(raw, limits.maxEntryUncompressedBytes);
+      } catch (e) {
+        if (e instanceof DocImportSecurityError) throw e;
+        fail('S-2'); // MED-348-2: 주입 함수 오류(상한 초과·손상 스트림)를 보안 오류로 정규화
+      }
+    }
     if (sec.byteLength > limits.maxEntryUncompressedBytes) fail('S-2');
     total += sec.byteLength;
     if (total > limits.maxTotalUncompressedBytes) fail('S-2');

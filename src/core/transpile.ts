@@ -152,7 +152,22 @@ export function markdownToTypst(rawInput: string): string {
     // 104-클로드B N5: 일반 평문 줄 첫 글자 = / + 가 Typst 제목·목록 마커로 오인되지 않게 이스케이프
     if (line.trim() === '') {
       out.push('');
-    } else {
+      continue;
+    }
+    // 348-클로드B MED-348-1: 줄 첫머리 CommonMark 이스케이프(`\#`, `\<`, `\\` 등 백슬래시+ASCII 기호)는
+    // 백슬래시를 소비하고 그 기호를 Typst 이스케이프 리터럴 1자로 낸다(이중 이스케이프로 백슬래시가 보이던 문제).
+    const cmEsc = line.match(/^(\s*)\\([!-\/:-@\[-`{-~])(.*)$/);
+    if (cmEsc) {
+      out.push(`${cmEsc[1]}\\${cmEsc[2]}${formatInline(cmEsc[3])}`);
+      continue;
+    }
+    // 같은 취지: `1\. 항목`(번호 목록 방지 이스케이프) → 숫자 + Typst 이스케이프 `\.`
+    const cmNum = line.match(/^(\s*)(\d+)\\([.)])(.*)$/);
+    if (cmNum) {
+      out.push(`${cmNum[1]}${cmNum[2]}\\${cmNum[3]}${formatInline(cmNum[4])}`);
+      continue;
+    }
+    {
       const marker = line.match(/^(\s*)([=+])(.*)$/);
       out.push(marker ? `${marker[1]}\\${marker[2]}${formatInline(marker[3])}` : formatInline(line));
     }

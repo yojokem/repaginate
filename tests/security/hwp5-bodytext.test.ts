@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { markdownToTypst } from '../../src/core/transpile';
 import {
   parseHwp5Header,
   readRecords,
@@ -104,9 +105,29 @@ describe('hwp5-bodytext (314 #6 후속)', () => {
     expect(escapeLine('# 제목')).toBe('\\# 제목');
     expect(escapeLine('<!-- pagebreak -->')).toBe('\\<!-- pagebreak -->');
     expect(escapeLine('\\newpage')).toBe('\\\\newpage');
-    expect(escapeLine('1. 항목')).toBe('\\1. 항목');
+    expect(escapeLine('1. 항목')).toBe('1\\. 항목');
+    expect(escapeLine('= 등호')).toBe('\\= 등호');
     expect(escapeLine('---')).toBe('\\---');
     expect(escapeLine('본문 # 그대로')).toBe('본문 # 그대로');
+  });
+
+  it('MED-348-1: escaped lines render as the original text after transpile', () => {
+    for (const src of ['# 둘째', '<!-- pagebreak -->', '\\newpage', '1. 항목', '---', '> 인용', '- 항목', '= 등호', '+ 더하기']) {
+      const typ = markdownToTypst(escapeLine(src));
+      expect(typ).not.toContain('#pagebreak');
+      expect(typ).not.toMatch(/^(=|-|\+|\d+\.)\s/);
+    }
+    expect(markdownToTypst(escapeLine('# 둘째'))).toBe('\\# 둘째');
+    expect(markdownToTypst(escapeLine('1. 항목'))).toBe('1\\. 항목');
+  });
+
+  it('MED-348-2: injected inflate errors are normalized to S-2', async () => {
+    const bad = async () => {
+      throw new RangeError('too big');
+    };
+    await expect(
+      extractHwp5Text(fakeCfb({ FileHeader: header(1), 'BodyText/Section0': new Uint8Array([1, 2, 3]) }), bad),
+    ).rejects.toBeInstanceOf(DocImportSecurityError);
   });
 
   it('extract: compressed multi-section → markdown', async () => {
