@@ -28,11 +28,11 @@ export const RECOVERY_CARD_MIN_KEY_LEN = 12;
 export const RECOVERY_CARD_MAX_KEY_LEN = 128;
 
 /**
- * LOW-447-1: 435-Muse 기본 18pt를 유지하되, 최대 128자(하이픈 포함 159자) 장문 키에서도
- * A4 1쪽 넘침을 방지하도록 표시 길이에 따라 고정폭 글자 크기를 단계 축소한다.
+ * LOW-447-1 · LOW-455-1: 435-Muse 기본 18pt를 유지하되(raw 28자=34자 이하 단일 줄 보장),
+ * 최대 128자(하이픈 포함 159자) 장문 키에서도 A4 1쪽 넘침을 방지하도록 고정폭 글자 크기를 단계 축소한다.
  */
 export function resolveRecoveryKeyFontSizePt(formattedKeyLength: number): number {
-  if (formattedKeyLength <= 39) return 18;
+  if (formattedKeyLength <= 34) return 18;
   if (formattedKeyLength <= 79) return 14;
   return 11.5;
 }

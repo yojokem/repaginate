@@ -98,16 +98,26 @@ describe('420 #4 · 435-Muse · 427 SSOT · 440-클로드B: src/core/recovery-ca
     expect(fixture).toBe(dummy);
   });
 
-  it('5. [LOW-447-1 · LOW-447-2] 최대 128자(하이픈 포함 159자) live 키 단계 축소(11.5pt) · maxkey 픽스처 동기화 · 모노폰트 정본 대조', () => {
+  it('5. [LOW-447-1·2 · LOW-455-1·2] 실정규화 경계 길이(34/36/79/81/159) 단계 축소 · maxkey 픽스처 동기화 · 모노폰트 정본 대조', () => {
     // LOW-447-2: PRESET_FONTS.mono('RepaginateMono')는 번들 파일 미존재 → DejaVu Sans Mono 명시 유지
     expect(PRESET_FONTS.mono).toBe('RepaginateMono');
     expect(RECOVERY_CARD_MONO_FONT).toBe('DejaVu Sans Mono');
 
-    // LOW-447-1: 길이 단계 축소 확인 (기본 18pt / 중문 14pt / 최대 128자=159자 11.5pt)
+    // LOW-455-1·2: 정규화 결과로 실제 생성되는 경계 길이로 검증 (raw 28→34, 29→36, 64→79, 65→81, 128→159)
+    const len28 = normalizeRecoveryKey('A'.repeat(28)).length;
+    const len29 = normalizeRecoveryKey('A'.repeat(29)).length;
+    const len64 = normalizeRecoveryKey('A'.repeat(64)).length;
+    const len65 = normalizeRecoveryKey('A'.repeat(65)).length;
+    expect(len28).toBe(34);
+    expect(len29).toBe(36);
+    expect(len64).toBe(79);
+    expect(len65).toBe(81);
+
     expect(resolveRecoveryKeyFontSizePt(RECOVERY_CARD_DUMMY_KEY.length)).toBe(18);
-    expect(resolveRecoveryKeyFontSizePt(39)).toBe(18);
-    expect(resolveRecoveryKeyFontSizePt(40)).toBe(14);
-    expect(resolveRecoveryKeyFontSizePt(79)).toBe(14);
+    expect(resolveRecoveryKeyFontSizePt(len28)).toBe(18);
+    expect(resolveRecoveryKeyFontSizePt(len29)).toBe(14);
+    expect(resolveRecoveryKeyFontSizePt(len64)).toBe(14);
+    expect(resolveRecoveryKeyFontSizePt(len65)).toBe(11.5);
     expect(resolveRecoveryKeyFontSizePt(159)).toBe(11.5);
 
     const maxRawKey = 'A1B2C3D4'.repeat(16);
