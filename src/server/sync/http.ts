@@ -16,11 +16,15 @@ export interface SyncStore {
   listDocs(userId: string): Promise<Array<{ id: string; ver: number; bytes: number; updatedAt: number }>>;
   getDocMeta(userId: string, id: string): Promise<{ ver: number } | null>;
   countDocs(userId: string): Promise<number>;
-  putDocMeta(userId: string, id: string, ver: number, bytes: number, now: number): Promise<void>;
-  deleteDoc(userId: string, id: string): Promise<boolean>;
-  deleteUser(userId: string): Promise<string[]>; // CASCADE, 삭제된 문서 id 반환
+  /**
+   * MED-358-3: 조건부 기록. expectVer=null → 행이 없을 때만 INSERT, 숫자 → ver=expectVer일 때만 UPDATE.
+   * D1: INSERT … ON CONFLICT DO NOTHING / UPDATE … WHERE ver = ? — changes 0이면 false(→ 409).
+   */
+  putDocMeta(userId: string, id: string, expectVer: number | null, ver: number, bytes: number, now: number): Promise<boolean>;
+  deleteDoc(userId: string, id: string): Promise<{ ver: number } | null>; // 삭제된 행의 ver(RETURNING), 없으면 null
+  deleteUser(userId: string): Promise<Array<{ id: string; ver: number }>>; // CASCADE, 삭제된 문서 반환
 }
-/** R2 어댑터 포트 — 키는 `${userId}/${docId}`. */
+/** R2 어댑터 포트 — 키는 `${userId}/${docId}/${ver}`(MED-358-3: 버전별 키, 동시 PUT이 서로의 blob을 덮지 않음). */
 export interface BlobStore {
   put(key: string, body: Uint8Array): Promise<void>;
   get(key: string): Promise<Uint8Array | null>;
@@ -39,6 +43,13 @@ export interface SyncDeps {
 }
 
 export const SID_RE = /^[A-Za-z0-9_-]{22,}$/; // MED-348-8
+
+/** MED-358-1·2: 304/311 채택 수치. 고정 창. */
+export const RATE = {
+  authIp: { windowMs: 10 * 60_000, limit: 5 }, // 로그인 IP 해시당 5회/10분
+  authEmail: { windowMs: 3_600_000, limit: 3 }, // 이메일 HMAC당 3회/시간
+  put: { windowMs: 3_600_000, limit: 60 }, // /sync PUT 계정당 60회/시간
+} as const;
 
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const csprng = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -64,7 +75,10 @@ export function isJson(req: Request): boolean {
   return ct === 'application/json';
 }
 
-/** MED-348-7: `"3"` · `W/"3"` · (하위호환) `3` → '3'. 없음 → null, 형식 오류 → 'bad'. */
+/**
+ * MED-348-7: `"3"` · `W/"3"` · (하위호환) `3` → '3'. 없음 → null, 형식 오류 → 'bad'.
+ * LOW-358-1: RFC 9110 If-Match는 강한 비교지만 ETag가 정수 버전 하나뿐이라 W/ 수용은 의도된 관대함(약한 ETag를 송출하지 않음).
+ */
 export function parseIfMatch(h: string | null): string | null | 'bad' {
   if (h === null) return null;
   const m = /^\s*(?:W\/)?"(\d+)"\s*$/.exec(h) ?? /^\s*(\d+)\s*$/.exec(h);
@@ -84,14 +98,33 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
 const err = (status: number, code: string) => json(status, { error: code });
 
+/** LOW-358-2: Content-Length 유무와 무관하게 limit+1 바이트에서 수신 중단. 초과 → null. */
+export async function readCapped(req: Request, limit: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array(0);
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > limit) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.byteLength; }
+  return out;
+}
+
 export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Response> {
   const now = d.now ?? Date.now;
   const random = d.random ?? csprng;
   const H = (v: string) => hmacHex(d.secret, v);
 
-  async function overLimit(key: string): Promise<boolean> {
-    const w = Math.floor(now() / 3_600_000) * 3_600_000;
-    return judgeRate((await d.store.rateHit(await H(key), w)) - 1) === 429;
+  async function overLimit(key: string, rule: { windowMs: number; limit: number }): Promise<boolean> {
+    const w = Math.floor(now() / rule.windowMs) * rule.windowMs;
+    return judgeRate((await d.store.rateHit(await H(key), w)) - 1, rule.limit) === 429;
   }
 
   return async (req) => {
@@ -109,8 +142,8 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         if (!email) return err(400, 'email');
         const ip = req.headers.get('CF-Connecting-IP') ?? '';
         const eh = await H(`email:${email}`);
-        // 304: 이메일 HMAC·IP 해시 키 각각 시간당 5회
-        if ((await overLimit(`rate:e:${eh}`)) || (ip && (await overLimit(`rate:ip:${ip}`)))) return err(429, 'rate_limited');
+        // MED-358-1: IP 해시 5회/10분 · 이메일 HMAC 3회/시간(304·311)
+        if ((ip && (await overLimit(`rate:ip:${ip}`, RATE.authIp))) || (await overLimit(`rate:e:${eh}`, RATE.authEmail))) return err(429, 'rate_limited');
         const token = b64url(random(32));
         await d.store.putMagicToken(await H(`tok:${token}`), eh, now() + LIMITS.magicLinkTtlMin * 60_000);
         await d.mailer.sendMagicLink(email, token);
@@ -133,7 +166,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
     const s = sidH ? await d.store.getSession(sidH) : null;
     if (!s || s.expiresAt <= now()) return err(401, 'session');
     const uid = s.userId;
-    const key = (id: string) => `${uid}/${id}`;
+    const key = (id: string, ver: number) => `${uid}/${id}/${ver}`;
 
     switch (r.id) {
       case 'auth.logout':
@@ -143,33 +176,42 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         return json(200, { docs: await d.store.listDocs(uid) });
       case 'docs.get': {
         const m = await d.store.getDocMeta(uid, r.params.id);
-        const b = m ? await d.blobs.get(key(r.params.id)) : null;
+        const b = m ? await d.blobs.get(key(r.params.id, m.ver)) : null;
         if (!m || !b) return err(404, 'not_found');
         return new Response(b.slice().buffer as ArrayBuffer, { status: 200, headers: { 'Content-Type': 'application/octet-stream', ETag: etag(m.ver), 'Cache-Control': 'no-store' } });
       }
       case 'docs.put': {
         const im = parseIfMatch(req.headers.get('If-Match'));
         if (im === 'bad') return err(400, 'if_match');
+        if (await overLimit(`rate:put:${uid}`, RATE.put)) return err(429, 'rate_limited'); // MED-358-2
         const declared = Number(req.headers.get('Content-Length') ?? NaN);
         if (declared > LIMITS.maxDocBytes) return err(413, 'too_large'); // 수신 전 조기 거절
-        const body = new Uint8Array(await req.arrayBuffer()); // LOW: 실수신 바이트로 판정
+        const body = await readCapped(req, LIMITS.maxDocBytes); // LOW-358-2: 상한 스트림 읽기
+        if (body === null) return err(413, 'too_large');
         const m = await d.store.getDocMeta(uid, r.params.id);
         const v = judgePut({ bytes: body.byteLength, docCount: await d.store.countDocs(uid), exists: !!m, currentVer: m?.ver ?? null, ifMatch: im });
         if (v.status === 413) return err(413, 'too_large');
         if (v.status === 429) return err(429, 'doc_quota'); // LOW: rate_limited와 코드 분리
         if (v.status === 428) return err(428, 'if_match_required');
         if (v.status === 409) return err(409, 'conflict');
-        await d.blobs.put(key(r.params.id), body);
-        await d.store.putDocMeta(uid, r.params.id, v.nextVer as number, body.byteLength, now());
-        return json(v.status, { ver: v.nextVer }, { ETag: etag(v.nextVer as number) });
+        // MED-358-3: 새 버전 키에 먼저 쓰고, 메타는 조건부로 확정. 경쟁에서 지면 자기 blob만 지우고 409.
+        const next = v.nextVer as number;
+        await d.blobs.put(key(r.params.id, next), body);
+        if (!(await d.store.putDocMeta(uid, r.params.id, m ? m.ver : null, next, body.byteLength, now()))) {
+          await d.blobs.delete(key(r.params.id, next));
+          return err(409, 'conflict');
+        }
+        if (m) await d.blobs.delete(key(r.params.id, m.ver)); // 이전 버전 정리
+        return json(v.status, { ver: next }, { ETag: etag(next) });
       }
       case 'docs.delete': {
-        if (!(await d.store.deleteDoc(uid, r.params.id))) return err(404, 'not_found');
-        await d.blobs.delete(key(r.params.id));
+        const gone = await d.store.deleteDoc(uid, r.params.id);
+        if (!gone) return err(404, 'not_found');
+        await d.blobs.delete(key(r.params.id, gone.ver));
         return new Response(null, { status: 204 });
       }
       case 'account.delete': {
-        for (const id of await d.store.deleteUser(uid)) await d.blobs.delete(key(id));
+        for (const g of await d.store.deleteUser(uid)) await d.blobs.delete(key(g.id, g.ver));
         return new Response(null, { status: 204, headers: { 'Set-Cookie': CLEAR_COOKIE } });
       }
     }

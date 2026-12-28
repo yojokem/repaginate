@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../../src/server/sync/phase1';
-import { SID_RE, checkOrigin, createSyncHandler, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
+import { RATE, SID_RE, checkOrigin, createSyncHandler, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
 
 const ORIGIN = 'https://repaginate.app';
 const ID = 'abcdEFGH12345678';
@@ -21,9 +21,14 @@ function memStore(): SyncStore & { tokens: Map<string, unknown>; sessions: Map<s
     async listDocs(u) { return [...docs.entries()].filter(([k]) => k.startsWith(`${u}/`)).map(([, v]) => v); },
     async getDocMeta(u, id) { const v = docs.get(`${u}/${id}`); return v ? { ver: v.ver } : null; },
     async countDocs(u) { return [...docs.keys()].filter((k) => k.startsWith(`${u}/`)).length; },
-    async putDocMeta(u, id, ver, bytes, now) { docs.set(`${u}/${id}`, { id, ver, bytes, updatedAt: now }); },
-    async deleteDoc(u, id) { return docs.delete(`${u}/${id}`); },
-    async deleteUser(u) { const ids: string[] = []; for (const [k, v] of docs) if (k.startsWith(`${u}/`)) { ids.push(v.id); docs.delete(k); } for (const [k, v] of sessions) if (v.userId === u) sessions.delete(k); return ids; },
+    async putDocMeta(u, id, expect, ver, bytes, now) {
+      const cur = docs.get(`${u}/${id}`);
+      if (expect === null ? cur !== undefined : cur?.ver !== expect) return false; // 동기 비교 = 원자적
+      docs.set(`${u}/${id}`, { id, ver, bytes, updatedAt: now });
+      return true;
+    },
+    async deleteDoc(u, id) { const v = docs.get(`${u}/${id}`); docs.delete(`${u}/${id}`); return v ? { ver: v.ver } : null; },
+    async deleteUser(u) { const out: Array<{ id: string; ver: number }> = []; for (const [k, v] of docs) if (k.startsWith(`${u}/`)) { out.push({ id: v.id, ver: v.ver }); docs.delete(k); } for (const [k, v] of sessions) if (v.userId === u) sessions.delete(k); return out; },
   };
 }
 function memBlobs(): BlobStore & { m: Map<string, Uint8Array> } {
@@ -35,12 +40,12 @@ function setup() {
   const store = memStore(), blobs = memBlobs(), sent: string[] = [];
   let t = 1_000_000;
   const h = createSyncHandler({ store, blobs, mailer: { async sendMagicLink(_e, tok) { sent.push(tok); } }, secret: 'x'.repeat(32), origin: ORIGIN, now: () => t });
-  const call = (method: string, path: string, o: { body?: BodyInit; headers?: Record<string, string> } = {}) =>
-    h(new Request(`${ORIGIN}${path}`, { method, body: o.body, headers: { Origin: ORIGIN, ...(o.headers ?? {}) } }));
+  const call = (method: string, path: string, o: { body?: BodyInit; headers?: Record<string, string>; duplex?: boolean } = {}) =>
+    h(new Request(`${ORIGIN}${path}`, { method, body: o.body, headers: { Origin: ORIGIN, ...(o.headers ?? {}) }, ...(o.duplex ? { duplex: 'half' } : {}) } as RequestInit));
   const jsonPost = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     call('POST', path, { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } });
-  async function login(cookie = ''): Promise<string> {
-    await jsonPost('/api/auth/request', { email: 'A@b.co' });
+  async function login(cookie = '', email = 'A@b.co'): Promise<string> {
+    await jsonPost('/api/auth/request', { email });
     const res = await jsonPost('/api/auth/verify', { token: sent.at(-1) }, cookie ? { Cookie: cookie } : {});
     expect(res.status).toBe(204);
     return /rp_sid=([^;]+)/.exec(res.headers.get('Set-Cookie') ?? '')![1];
@@ -89,12 +94,62 @@ describe('phase1 http (0012)', () => {
     s.tick(LIMITS.magicLinkTtlMin * 60_000 + 1);
     expect((await s.jsonPost('/api/auth/verify', { token: s.sent.at(-1) })).status).toBe(401);
   });
-  it('rate limit 5/h per email → 429 rate_limited', async () => {
+  it('MED-358-1: email 3/h, IP 5/10min → 429 rate_limited', async () => {
     const s = setup();
-    for (let i = 0; i < LIMITS.authRequestsPerHour; i++) expect((await s.jsonPost('/api/auth/request', { email: 'a@b.co' })).status).toBe(202);
+    for (let i = 0; i < RATE.authEmail.limit; i++) expect((await s.jsonPost('/api/auth/request', { email: 'a@b.co' })).status).toBe(202);
     const r = await s.jsonPost('/api/auth/request', { email: 'a@b.co' });
     expect(r.status).toBe(429);
     expect(await r.json()).toEqual({ error: 'rate_limited' });
+    const ip = { 'CF-Connecting-IP': '203.0.113.7' };
+    for (let i = 0; i < RATE.authIp.limit; i++) expect((await s.jsonPost('/api/auth/request', { email: `u${i}@b.co` }, ip)).status).toBe(202);
+    expect((await s.jsonPost('/api/auth/request', { email: 'z@b.co' }, ip)).status).toBe(429);
+    s.tick(RATE.authIp.windowMs);
+    expect((await s.jsonPost('/api/auth/request', { email: 'y@b.co' }, ip)).status).toBe(202);
+  });
+  it('MED-358-2: PUT 60/h per account → 429 rate_limited', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    for (let i = 0; i < RATE.put.limit; i++) expect((await s.call('PUT', `/api/docs/doc${String(i).padStart(13, '0')}`, { body: new Uint8Array([1]), headers: C })).status).toBe(201);
+    const r = await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+    expect(r.status).toBe(429);
+    expect(await r.json()).toEqual({ error: 'rate_limited' });
+  });
+  it('MED-358-3: concurrent PUT with same If-Match → exactly one wins, blob consistent', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C });
+    const [a, b] = await Promise.all([
+      s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } }),
+      s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([3]), headers: { ...C, 'If-Match': '"1"' } }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const won = a.status === 200 ? 2 : 3;
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: C });
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([won]));
+    expect(s.blobs.m.size).toBe(1);
+  });
+  it('LOW-358-2: no Content-Length, over limit → 413 while streaming', async () => {
+    const s = setup();
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    const chunk = new Uint8Array(32 * 1024);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({ pull(c) { if (sent > LIMITS.maxDocBytes * 4) { c.close(); return; } sent += chunk.byteLength; c.enqueue(chunk); } });
+    const r = await s.call('PUT', `/api/docs/${ID}`, { body, headers: C, duplex: true });
+    expect(r.status).toBe(413);
+    expect(sent).toBeLessThanOrEqual(LIMITS.maxDocBytes + 2 * chunk.byteLength);
+    expect(s.blobs.m.size).toBe(0);
+  });
+  it('LOW-358-3 / SG-9: other account session → 404 on GET/PUT/DELETE', async () => {
+    const s = setup();
+    const A = { Cookie: `rp_sid=${await s.login('', 'a@b.co')}` };
+    const B = { Cookie: `rp_sid=${await s.login('', 'b@b.co')}` };
+    await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([7]), headers: A });
+    expect((await s.call('GET', `/api/docs/${ID}`, { headers: B })).status).toBe(404);
+    expect((await s.call('DELETE', `/api/docs/${ID}`, { headers: B })).status).toBe(404);
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([8]), headers: { ...B, 'If-Match': '"1"' } })).status).toBe(409);
+    const g = await s.call('GET', `/api/docs/${ID}`, { headers: A });
+    expect(new Uint8Array(await g.arrayBuffer())).toEqual(new Uint8Array([7]));
+    expect((await s.call('GET', '/api/docs', { headers: B }).then((r) => r.json())).docs).toEqual([]);
   });
   it('docs put/get/409/428/413/429 doc_quota/delete, real byte count', async () => {
     const s = setup();
@@ -112,7 +167,7 @@ describe('phase1 http (0012)', () => {
     expect((await put(new Uint8Array(LIMITS.maxDocBytes + 1), { 'If-Match': '"2"' })).status).toBe(413);
     expect((await s.call('DELETE', `/api/docs/${ID}`, { headers: C })).status).toBe(204);
     expect(s.blobs.m.size).toBe(0);
-    for (let i = 0; i < LIMITS.maxDocs; i++) await s.store.putDocMeta((await s.store.getSession([...s.store.sessions.keys()][0]))!.userId, `doc${String(i).padStart(13, '0')}`, 1, 1, 0);
+    for (let i = 0; i < LIMITS.maxDocs; i++) await s.store.putDocMeta((await s.store.getSession([...s.store.sessions.keys()][0]))!.userId, `doc${String(i).padStart(13, '0')}`, null, 1, 1, 0);
     const q = await put(new Uint8Array([1]));
     expect(q.status).toBe(429);
     expect(await q.json()).toEqual({ error: 'doc_quota' });
