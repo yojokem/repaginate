@@ -158,6 +158,27 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     expect(env.store.get('rp-sw-v0-old')?.get('/')?._b).toBe(html('a1'));
   });
 
+  it('0048 LOW-568-2: 실패한 갱신 설치는 새 캐시(부분 자산 포함)를 남기지 않는다 · 옛 캐시는 그대로', async () => {
+    const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
+    env.failOn('/assets/index-b2.js');
+    await expect(env.run('install')).rejects.toThrow(/install interrupted/);
+    expect(env.store.has('rp-sw-v2')).toBe(false);
+    expect([...env.store.keys()]).toEqual(['rp-sw-v0-old']);
+  });
+
+  it('0048 LOW-568-2: 성공한 설치·첫 설치 끊김은 새 캐시를 지우지 않는다', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const ok = setup(site);
+    await ok.run('install');
+    expect(ok.store.has('rp-sw-v2')).toBe(true);
+    const first = setup(site);
+    first.failOn('/assets/index-a1.js');
+    await first.run('install');
+    expect(first.store.get('rp-sw-v2')?.get('/')?._b).toBe(html('a1'));
+  });
+
   it('0047 LOW-549-1: 다른 캐시에 셸이 없으면(첫 설치) 끊겨도 기존처럼 저장', async () => {
     const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
     const env = setup(site);

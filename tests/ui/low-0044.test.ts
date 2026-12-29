@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import vm from 'node:vm';
 import { describe, it, expect } from 'vitest';
@@ -214,5 +214,35 @@ describe('LOW-565 not은 쿼리 앞에서만 · 콤마 목록 쿼리별', () => 
     const at = '@' + 'media';
     const fake = "new RegExp('" + at + "[^{;]*dark')";
     expect(fake.split(at + '[^{;]').length - 1).toBe(1);
+  });
+});
+
+// 0048: LOW-568-1 (568-Muse) 복제 검사를 tests/ 전체로, 공백 뒤 형태 정규식도 센다
+function testFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = dir + '/' + n;
+    return statSync(p).isDirectory() ? testFiles(p) : /\.(?:test|spec)\.ts$/.test(n) ? [p] : [];
+  });
+}
+describe('LOW-568-1 다크 미디어 검출기 정의는 tests/ 전체에서 1곳', () => {
+  const at = '@' + 'media';
+  const forms = [at + '[^{;]', at + '(?!', at + '\\b', at + '\\s'];
+  // 정규식 안의 공백 뒤 형태(이스케이프된 괄호) + 다크 특성이 한 줄에 같이 있으면 검출기 복제로 본다. indexOf용 평문 리터럴은 제외.
+  const escapedDark = (line: string) => line.includes(at + ' \\(') && /prefers-color-scheme/i.test(line);
+  it('정의는 low-0044 한 곳, 다른 테스트 파일엔 0', () => {
+    const files = testFiles('tests');
+    expect(files).toContain('tests/ui/low-0044.test.ts');
+    const per = files.map((f) => {
+      const src = readFileSync(f, 'utf8');
+      const n = forms.reduce((k, x) => k + (src.split(x).length - 1), 0) + src.split('\n').filter(escapedDark).length;
+      return [f, n] as const;
+    }).filter(([, n]) => n > 0);
+    expect(per).toEqual([['tests/ui/low-0044.test.ts', 1]]);
+  });
+  it('공백 뒤 형태 복제도 검출된다(검사 자체 확인) · 평문 indexOf 리터럴은 제외', () => {
+    expect(escapedDark('const r = /' + at + ' \\(prefers-color-scheme: dark\\)/;')).toBe(true);
+    expect(escapedDark("css.indexOf('" + at + " (prefers-color-scheme: dark)')")).toBe(false);
+    expect(escapedDark('/' + at + ' \\(max-width: 640px\\)/')).toBe(false);
+    expect(("new RegExp('" + at + "\\s*dark')").split(forms[3]).length - 1).toBe(1);
   });
 });

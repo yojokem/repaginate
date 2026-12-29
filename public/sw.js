@@ -64,6 +64,9 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(VERSION)
       .then((c) => c.addAll(SHELL_STATIC).then(() => fetch('/', { cache: 'no-cache' }).then((r) => cacheShell(c, r))))
+      // 0048 LOW-568-2: 끊긴 갱신 설치가 실패하면 이번 설치가 채운 새 캐시를 지운다(고아 캐시 방지).
+      // throw 조건상 이 캐시엔 셸이 없고 옛 셸은 다른 이름의 캐시에 있다 → 옛 워커는 이 캐시를 쓰지 않는다.
+      .catch((e) => caches.delete(VERSION).then(() => { throw e; }))
       .then(() => self.skipWaiting()),
   );
 });
