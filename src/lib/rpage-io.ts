@@ -14,6 +14,25 @@ export interface LayoutPrefs {
 export const VALID_MARGIN_MM: readonly MarginMm[] = [12, 15, 20];
 export const VALID_FONT_PT: readonly FontPt[] = [9.5, 10, 10.5];
 
+/**
+ * 0038 (530 §4-1 · 533 H): v0.3 대비 무파괴 예약 자리. v0.2는 만들지도 보여주지도 않고,
+ * 불러온 파일에 유효한 값이 있으면 저장 왕복에서 잃지 않게만 한다. 모르는 키·잘못된 값은 버린다(에러 아님).
+ */
+export interface RpageMeta {
+  docId?: string;
+  rev?: number;
+}
+const DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function parseMeta(v: unknown): RpageMeta | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const out: RpageMeta = {};
+  if (typeof o.docId === 'string' && DOC_ID_RE.test(o.docId)) out.docId = o.docId;
+  if (typeof o.rev === 'number' && Number.isSafeInteger(o.rev) && o.rev >= 0) out.rev = o.rev;
+  return out.docId !== undefined || out.rev !== undefined ? out : undefined;
+}
+
 export interface RpageV1 {
   schemaVersion: 1;
   app: 'repaginate';
@@ -21,6 +40,7 @@ export interface RpageV1 {
   markdown: string;
   updatedAt: string;
   layout?: LayoutPrefs;
+  meta?: RpageMeta;
 }
 
 /** 모르는 값·범위 밖 값은 버린다(에러 아님). 두 값이 모두 유효할 때만 LayoutPrefs를 돌려준다. */
@@ -65,6 +85,8 @@ interface ParsedRpage {
   forwardCompat: boolean;
   /** 유효할 때만 존재 (298 #4 P5) */
   layout?: LayoutPrefs;
+  /** 유효할 때만 존재 (0038) */
+  meta?: RpageMeta;
 }
 
 /** .rpage JSON 본문을 검증·해석한다. */
@@ -99,11 +121,15 @@ export function parseRpage(json: string, opts: { skipSizeCheck?: boolean } = {})
     ? (p.preset as PresetId)
     : '2col';
 
+  const out: ParsedRpage = { preset, markdown, forwardCompat };
   const layout = parseLayout(p.layout);
-  return layout ? { preset, markdown, forwardCompat, layout } : { preset, markdown, forwardCompat };
+  if (layout) out.layout = layout;
+  const meta = parseMeta(p.meta);
+  if (meta) out.meta = meta;
+  return out;
 }
 
-export function buildRpagePayload(preset: PresetId, markdown: string, layout?: LayoutPrefs): RpageV1 {
+export function buildRpagePayload(preset: PresetId, markdown: string, layout?: LayoutPrefs, meta?: RpageMeta): RpageV1 {
   const payload: RpageV1 = {
     schemaVersion: 1,
     app: 'repaginate',
@@ -113,18 +139,20 @@ export function buildRpagePayload(preset: PresetId, markdown: string, layout?: L
   };
   const valid = parseLayout(layout);
   if (valid) payload.layout = valid;
+  const m = parseMeta(meta);
+  if (m) payload.meta = m;
   return payload;
 }
 
 /** 0031: 직렬화 결과가 2 MB를 넘으면 내려받기 전에 거부한다(불러오기 상한과 대칭). */
-export function serializeRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs): string {
-  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout));
+export function serializeRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs, meta?: RpageMeta): string {
+  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout, meta));
   if (utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   return json;
 }
 
-export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs): void {
-  const json = serializeRpage(preset, markdown, layout);
+export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs, meta?: RpageMeta): void {
+  const json = serializeRpage(preset, markdown, layout, meta);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -139,13 +167,13 @@ export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutP
 
 export async function importLocalFile(
   file: File,
-): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs }> {
+): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs; meta?: RpageMeta }> {
   if (file.size > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   const text = await file.text();
   if (file.name.toLowerCase().endsWith('.rpage')) {
     // 0031: 유효한 layout은 버리지 않고 돌려준다(298 #4 P5 왕복 보존). 호출부 반영은 layout-prefs 브랜치 몫.
-    const { preset, markdown, layout } = parseRpage(text, { skipSizeCheck: true });
-    return layout ? { preset, markdown, layout } : { preset, markdown };
+    const { preset, markdown, layout, meta } = parseRpage(text, { skipSizeCheck: true });
+    return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}) };
   }
   return { markdown: stripBom(text) }; // .md / .txt 직통
 }

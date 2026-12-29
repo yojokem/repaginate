@@ -2,7 +2,7 @@ import { ERROR_CATALOG, type ErrorCode } from '../lib/errors';
 import { FORMAT_META, FORMAT_ORDER, SHORTCUT_ROWS, formatEdit, formatFromKey, type FormatEdit, type FormatKind } from './format';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
-import { exportRpage, importLocalFile, saveFailMessage, type PresetId } from '../lib/rpage-io';
+import { exportRpage, importLocalFile, saveFailMessage, type PresetId, type RpageMeta } from '../lib/rpage-io';
 import { loadDraft, saveDraft, wipeAllLocalData } from '../lib/draft-store';
 import { buildTypstPreamble } from '../templates/presets';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
@@ -199,6 +199,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     sampleGroup.appendChild(btn);
   }
 
+  // 0038: 열어 둔 .rpage의 예약 meta(docId·rev). v0.2 UI는 만들거나 보여주지 않는다.
+  let fileMeta: RpageMeta | undefined;
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = '.rpage,.md,.txt';
@@ -212,7 +214,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   saveRpageBtn.textContent = '.rpage 저장';
   saveRpageBtn.addEventListener('click', () => {
     try {
-      exportRpage(preset, textarea.value);
+      exportRpage(preset, textarea.value, undefined, fileMeta);
     } catch (err) {
       // 0031: 2 MB 초과 직렬화는 내려받기 전에 막고 안내만 띄운다(원문 불변).
       // 0032 LOW-510-1: 저장 실패에는 64 KB 절단 버튼을 붙이지 않는다(원문 보존 맥락).
@@ -423,7 +425,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         triggerCompile();
       } else if (spec.recovery === 'EXPORT_RPAGE') {
         try {
-          exportRpage(preset, textarea.value);
+          exportRpage(preset, textarea.value, undefined, fileMeta);
         } catch (err) {
           showNotice(saveFailMessage(err)); // 0032 LOW-510-1
         }
@@ -613,6 +615,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       const imported = await importLocalFile(file);
       userInteracted = true;
       if (imported.preset) preset = imported.preset;
+      fileMeta = imported.meta; // 0038: 화면 노출 0, 다음 .rpage 저장에 그대로 싣기만
       syncPresetButtons();
       textarea.value = imported.markdown;
       triggerCompile();
@@ -640,6 +643,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     textarea.value = '';
     try {
       await wipeAllLocalData();
+      fileMeta = undefined;
       latestPdf = null;
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
