@@ -22,5 +22,4 @@ Repaginate — Third-Party Software & Font Notices
    - Note: Converted to static SVG vector path outlines for the Repaginate brand mark and wordmark;
      no font files from Noto Serif are redistributed or sold standalone.
 
-(The remaining front-end dependencies (MIT / Apache-2.0 etc.) in package.json are appended here
-by the build-time notices script before release.)
+(The build appends every runtime npm package with its license and the full license texts below.)

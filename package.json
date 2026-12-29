@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/pack-wasm.mjs && vite build && node scripts/patch-typst-csp.mjs && node scripts/check-pages-limits.mjs",
-    "build:prod": "node scripts/pack-wasm.mjs && vite build && node scripts/patch-typst-csp.mjs && node scripts/check-pages-limits.mjs --require-fonts",
+    "build": "node scripts/pack-wasm.mjs && vite build && node scripts/patch-typst-csp.mjs && node scripts/gen-notices.mjs && node scripts/check-pages-limits.mjs",
+    "build:prod": "node scripts/pack-wasm.mjs && vite build && node scripts/patch-typst-csp.mjs && node scripts/gen-notices.mjs && node scripts/check-pages-limits.mjs --require-fonts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
