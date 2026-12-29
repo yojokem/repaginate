@@ -127,6 +127,12 @@ describe('AC-3 (182 · 231 · 235 C-1-4 · #476) — 랜딩 카피 v1.1 · 과�
     // 478-피클 기준 B·D: 단독 변환 소구·내부 전략어·철회 문구 공개 카피 0
     expect(combined).not.toMatch(/무료로 바로 변환|변환기|HWP를 PDF로|오피스 없이 변환|흩어진 원고|통합 구성 문서 편집기|\bconverter\b|filee/i);
     expect(LANDING_COPY_V1_1.ko.cta).toBe('무료로 바로 조판하기');
+    // 485-피클 · LOW-484-2: EN 헤드라인(pageTitle·heroTitle·cta)에 "convert to PDF"·"convert" 단독 소구 0
+    const enHeadline = [LANDING_COPY_V1_1.en.pageTitle, LANDING_COPY_V1_1.en.heroTitle, LANDING_COPY_V1_1.en.cta].join('\n');
+    expect(enHeadline).not.toMatch(/convert to PDF|\bconvert\b/i);
+    expect(enBlob).not.toMatch(/convert to PDF/i);
+    expect(LANDING_COPY_V1_1.en.heroBody.startsWith('Repaginate is an editor that re-lays out pasted text as a print-ready document.')).toBe(true);
+    expect(LANDING_COPY_V1_1.en.roadmapUpcoming[0]).toBe('Bring in Hangul and PowerPoint drafts and re-lay them out');
     expect(LANDING_COPY_V1_1.ko.navOpenApp).toBe('편집기 열기');
     expect(LANDING_COPY_V1_1.ko.heroBody.startsWith('붙여 넣은 원고를 인쇄할 수 있는 문서로 다시 짜는 편집기입니다.')).toBe(true);
     // 소문자 repaginate는 도메인/이메일에만 등장해야 함
