@@ -24,9 +24,13 @@ function setup(site: Record<string, string>) {
       addAll: async (urls: string[]) => { for (const u of urls) m.set(u, await fakeFetch(u)); },
     };
   };
+  const fetchedPaths: string[] = [];
+  const failing = new Set<string>();
   const fakeFetch = async (r: any) => {
     if (!online) throw new TypeError('offline');
     const p = key(r);
+    fetchedPaths.push(p);
+    if (failing.has(p)) throw new TypeError('network');
     return p in site ? mkRes(site[p]) : mkRes('', false);
   };
   const handlers: Record<string, (e: any) => void> = {};
@@ -53,7 +57,7 @@ function setup(site: Record<string, string>) {
   };
   const nav = (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } });
   const get = (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'cors' } });
-  return { store, run, nav, get, setOnline: (v: boolean) => { online = v; } };
+  return { store, run, nav, get, setOnline: (v: boolean) => { online = v; }, fetched: () => fetchedPaths, fetchCount: () => fetchedPaths.length, failOn: (p: string) => { failing.add(p); } };
 }
 
 const html = (h: string) => `<!doctype html><link rel="stylesheet" href="/assets/index-${h}.css"><script type="module" src="/assets/index-${h}.js"></script>`;
@@ -118,5 +122,40 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     expect(keys).toEqual(expect.arrayContaining(['/assets/typst.worker-W.js', '/assets/global-compiler-G.js', '/fonts/RepaginateSansKR-Regular.ttf']));
     expect(keys).not.toContain('/assets/typst-compiler-0.7.0.wasm.bin');
   });
-});
 
+  it('LOW-520-1: "/" 갱신 중 새 자산 fetch가 끊기면 옛 셸 유지 → 오프라인 재방문 정상', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    site['/'] = html('b2'); site['/assets/index-b2.js'] = 'js2'; site['/assets/index-b2.css'] = '';
+    env.failOn('/assets/index-b2.js');
+    await env.nav('/');
+    env.setOnline(false);
+    expect((await env.nav('/'))._b).toBe(html('a1'));
+    expect((await env.get('/assets/index-a1.js'))._b).toBe('js1');
+  });
+
+  it('LOW-520-1: 셸 put은 자산 put 뒤', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    const order: string[] = [];
+    const c = [...env.store.values()][0];
+    const origSet = c.set.bind(c);
+    c.set = (k: string, v: any) => { order.push(k); return origSet(k, v); };
+    site['/'] = html('b2'); site['/assets/index-b2.js'] = 'js2'; site['/assets/index-b2.css'] = '';
+    await env.nav('/');
+    expect(order[order.length - 1]).toBe('/');
+    expect(order.indexOf('/assets/index-b2.js')).toBeGreaterThan(-1);
+  });
+
+  it('LOW-520-2: 같은 회차 안 중복 URL은 한 번만 fetch', async () => {
+    const site: Record<string, string> = {
+      '/': html('a1'), '/assets/index-a1.css': 'url(/fonts/F.woff2)', '/assets/index-a1.js': 'fetch("/fonts/F.woff2")',
+      '/fonts/F.woff2': 'f', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p',
+    };
+    const env = setup(site);
+    await env.run('install');
+    expect(env.fetched().filter((p: string) => p === '/fonts/F.woff2')).toHaveLength(1);
+  });
+});

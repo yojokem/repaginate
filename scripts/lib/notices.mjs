@@ -8,6 +8,8 @@ export const ALLOWED_LICENSES = new Set(['Apache-2.0', 'MIT', 'ISC', 'BSD-2-Clau
 export const APPENDIX_MARK = '--- Bundled npm packages (generated at build) ---';
 const LICENSE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license', 'COPYING'];
 const NOTICE_FILES = ['NOTICE', 'NOTICE.md', 'NOTICE.txt'];
+// LOW-520-3: 원문 공유는 본문에 저작권자가 없는 Apache-2.0만. MIT·BSD·ISC류는 자기 원문(저작권 문구) 필수.
+export const SHARED_TEXT_LICENSES = new Set(['Apache-2.0']);
 
 /** package-lock v3 packages 맵에서 런타임 패키지만 이름순으로 반환 */
 export function runtimePackages(lock) {
@@ -47,13 +49,15 @@ const hash = (t) => createHash('sha256').update(t).digest('hex');
 /**
  * base(public 본문) 뒤에 부록을 붙인다. texts·notices 키는 lock key (515 LOW-515-1).
  * 원문은 내용 해시가 같을 때만 1회로 합친다. 저작권 문구가 다른 원문은 각각 싣는다.
- * 원문 파일이 없는 패키지는 같은 라이선스의 다른 패키지 원문을 참조한다.
+ * 원문 파일이 없는 패키지는 Apache-2.0일 때만 같은 라이선스의 다른 원문을 참조하고, 그 밖은 누락으로 보고한다(LOW-520-3).
+ * applies to 목록은 name@version (LOW-519-1).
  * 기존 부록이 있으면 교체(멱등).
  */
 export function buildNotices(base, pkgs, texts, notices = new Map()) {
   const head = base.split(APPENDIX_MARK)[0].trimEnd();
   const lines = [head, '', APPENDIX_MARK, ''];
-  for (const p of pkgs) lines.push(`- ${p.name}@${p.version} (${p.license})`);
+  const id = (p) => `${p.name}@${p.version}`;
+  for (const p of pkgs) lines.push(`- ${id(p)} (${p.license})`);
   const groups = new Map(); // hash -> { license, text, users[] }
   const covered = new Set();
   for (const p of pkgs) {
@@ -61,14 +65,15 @@ export function buildNotices(base, pkgs, texts, notices = new Map()) {
     if (!t) continue;
     const h = hash(t);
     if (!groups.has(h)) groups.set(h, { license: p.license, text: t, users: [] });
-    groups.get(h).users.push(p.name);
+    groups.get(h).users.push(id(p));
     covered.add(p.license);
   }
-  const missing = pkgs.filter((p) => !texts.has(p.key) && !covered.has(p.license)).map((p) => p.name);
+  const canShare = (p) => SHARED_TEXT_LICENSES.has(p.license) && covered.has(p.license);
+  const missing = pkgs.filter((p) => !texts.has(p.key) && !canShare(p)).map((p) => p.name);
   for (const p of pkgs) {
-    if (texts.has(p.key) || !covered.has(p.license)) continue;
+    if (texts.has(p.key) || !canShare(p)) continue;
     const g = [...groups.values()].find((x) => x.license === p.license);
-    g.users.push(`${p.name} (no own file)`);
+    g.users.push(`${id(p)} (no own file)`);
   }
   for (const { license, text, users } of groups.values()) {
     lines.push('', `=== ${license} (applies to: ${users.join(', ')}) ===`, '', text);

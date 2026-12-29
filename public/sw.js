@@ -1,4 +1,4 @@
-/* Repaginate service worker (0030 · 497 ④ PWA · 498 §3 · 0032 MED-511-1).
+/* Repaginate service worker (0030 · 497 ④ PWA · 498 §3 · 0032 MED-511-1 · 0036 LOW-520-1/2).
  * 원문·PDF는 캐시하지 않는다(업로드 0 · Zero-PII). 같은 출처 GET 정적 자산만 다룬다.
  * - 탐색(navigation): 네트워크 우선, 실패 시 캐시된 "/" 셸. "/" 탐색이 성공하면 셸과 그 셸이 가리키는 자산을 갱신.
  * - install: "/" 셸 HTML → CSS·JS(워커 포함)를 따라 같은 출처 /assets/* · /fonts/*를 미리 캐시(첫 방문 자산 누락 방지, 최대 40개, .wasm 제외).
@@ -28,12 +28,14 @@ function collect(re, text, base) {
 async function cacheShell(c, res) {
   if (!res || !res.ok || res.type !== 'basic') return;
   const html = await res.clone().text();
-  await c.put('/', res);
   const seen = new Set();
+  let broken = false;
   let queue = collect(HTML_RE, html, '/assets/');
   while (queue.length && seen.size < MAX_PRECACHE) {
     const next = [];
-    await Promise.all(queue.filter((u) => !seen.has(u) && !SKIP_PRECACHE.test(u)).slice(0, MAX_PRECACHE - seen.size).map(async (u) => {
+    // LOW-520-2: 한 회차 안 중복 URL은 Set으로 한 번만 fetch·put
+    const batch = [...new Set(queue)].filter((u) => !seen.has(u) && !SKIP_PRECACHE.test(u)).slice(0, MAX_PRECACHE - seen.size);
+    await Promise.all(batch.map(async (u) => {
       seen.add(u);
       try {
         const r = await fetch(u);
@@ -43,10 +45,12 @@ async function cacheShell(c, res) {
           next.push(...collect(u.endsWith('.css') ? CSS_URL_RE : JS_RE, t, '/assets/'));
         }
         await c.put(u, r);
-      } catch { /* 오프라인·실패는 조용히 건너뜀 */ }
+      } catch { broken = true; /* 네트워크 끊김: 자산은 건너뛰고 셸 교체도 보류 */ }
     }));
     queue = next;
   }
+  // LOW-520-1: 셸은 자산 루프가 끝난 뒤, 네트워크 끊김이 없었을 때만 저장. 끊기면 옛 셸(옛 자산과 짝)이 남는다.
+  if (!broken) await c.put('/', res);
 }
 
 self.addEventListener('install', (event) => {

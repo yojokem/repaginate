@@ -28,7 +28,7 @@ describe('THIRD_PARTY_NOTICES 부록 (497 ⑥)', () => {
     expect(missing).toEqual([]);
     expect(text.match(/APACHE TEXT/g)).toHaveLength(1);
     expect(text).toContain('- b@2.0.0 (Apache-2.0)');
-    expect(text).toContain('applies to: a, b (no own file)');
+    expect(text).toContain('applies to: a@1.0.0, b@2.0.0 (no own file)');
   });
   it('원문 누락 보고', () => {
     const pkgs = runtimePackages(lock).filter((p: { name: string }) => p.name === 'c');
@@ -66,5 +66,22 @@ describe('THIRD_PARTY_NOTICES 부록 (497 ⑥)', () => {
     const { text } = buildNotices('B', pkgs, new Map([['node_modules/a', 'APACHE']]), new Map([['node_modules/a', 'Copyright Foo NOTICE']]));
     expect(text).toContain('=== NOTICE (a) ===');
     expect(text).toContain('Copyright Foo NOTICE');
+  });
+  it('LOW-520-3: MIT·BSD·ISC는 원문 공유 불가 → 자기 원문 없으면 누락', () => {
+    const pkgs = [
+      { key: 'node_modules/m1', name: 'm1', version: '1.0.0', license: 'MIT' },
+      { key: 'node_modules/m2', name: 'm2', version: '2.0.0', license: 'MIT' },
+      { key: 'node_modules/s1', name: 's1', version: '1.0.0', license: 'BSD-3-Clause' },
+      { key: 'node_modules/s2', name: 's2', version: '1.0.0', license: 'BSD-3-Clause' },
+    ];
+    const texts = new Map([['node_modules/m1', 'MIT (c) A'], ['node_modules/s1', 'BSD (c) B']]);
+    const { text, missing } = buildNotices('B', pkgs, texts);
+    expect(missing).toEqual(['m2', 's2']);
+    expect(text).not.toContain('no own file');
+  });
+  it('LOW-519-1: applies to 목록은 name@version', () => {
+    const pkgs = [{ key: 'node_modules/c', name: 'c', version: '3.0.0', license: 'ISC' }];
+    const { text } = buildNotices('B', pkgs, new Map([['node_modules/c', 'ISC TEXT']]));
+    expect(text).toContain('=== ISC (applies to: c@3.0.0) ===');
   });
 });
