@@ -158,9 +158,11 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
   const sink = d.warn ?? ((w: SyncWarn) => console.warn(JSON.stringify(w)));
   /** LOW-468-3: 관측 경로는 응답을 바꾸지 않는다. 주입한 warn이 던져도 삼킨다. */
   const warn = (w: SyncWarn): void => { try { sink(w); } catch { /* 관측 실패 무시 */ } };
+  /** 0027 (LOW-476-1): orphan 보고도 관측 경로. 주입한 onOrphan이 던져도 응답·원래 예외를 바꾸지 않는다(어댑터 쪽 try 규칙과 이중 안전). */
+  const orphan = (key: string): void => { try { d.onOrphan?.(key); } catch { /* 관측 실패 무시 */ } };
   /** 0023: blob 정리는 최선 노력. 실패해도 이미 확정된 응답을 바꾸지 않고 키만 보고(GET은 메타 키만 읽으므로 잔존 blob은 무시됨). */
   async function dropBlob(key: string): Promise<void> {
-    try { await d.blobs.delete(key); } catch { d.onOrphan?.(key); }
+    try { await d.blobs.delete(key); } catch { orphan(key); }
   }
 
   async function overLimit(key: string, rule: { windowMs: number; limit: number }): Promise<boolean> {
@@ -259,7 +261,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
           // 0023b (LOW-461-1): 모호 실패(기록됐는데 예외)일 수 있으니 메타 1회 재조회 후에만 k 회수.
           let cur: { ver: number; blobKey: string } | null;
           try { cur = await d.store.getDocMeta(uid, r.params.id); }
-          catch { d.onOrphan?.(k); throw e; } // 판정 불가: k 보존, sweep(liveKey 제외)에 맡김
+          catch { orphan(k); throw e; } // 판정 불가: k 보존, sweep(liveKey 제외)에 맡김
           if (cur?.blobKey !== k) { await dropBlob(k); throw e; } // 미기록 확정: 자기 blob 회수 후 전파
           warn({ event: 'meta_put_recorded_after_error', userId: uid, blobKey: k, at: now() }); // LOW-464-1: 응답 유실 빈도 관측
           won = true; // 기록 확정: k 보존, 이하 정상 경로(이전 blob 정리 후 200/201)

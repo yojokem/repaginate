@@ -189,6 +189,20 @@ describe('phase1 http (0012)', () => {
     expect(s.orphans).toHaveLength(1);
     s.store.putDocMeta = origMeta; s.store.getDocMeta = origGet;
   });
+  it('0027 (LOW-476-1): throwing onOrphan never changes 200/204 or masks the original error', async () => {
+    const s = setup({ onOrphan: () => { throw new Error('sink down'); } });
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C })).status).toBe(201);
+    const origDel = s.blobs.delete.bind(s.blobs);
+    s.blobs.delete = async () => { throw new Error('r2 down'); };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } })).status).toBe(200);
+    const origMeta = s.store.putDocMeta.bind(s.store), origGet = s.store.getDocMeta.bind(s.store);
+    s.store.putDocMeta = async () => { s.store.getDocMeta = async () => { throw new Error('d1 reread'); }; throw new Error('d1 put'); };
+    await expect(s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([3]), headers: { ...C, 'If-Match': '"2"' } })).rejects.toThrow('d1 put');
+    s.store.putDocMeta = origMeta; s.store.getDocMeta = origGet;
+    expect((await s.call('DELETE', `/api/docs/${ID}`, { headers: C })).status).toBe(204);
+    s.blobs.delete = origDel;
+  });
   it('LOW-464-1: recorded-after-error branch emits one warn line (userId·key·at only)', async () => {
     const warns: SyncWarn[] = [];
     const s = setup({ warn: (w) => warns.push(w) });
