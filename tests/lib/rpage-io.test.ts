@@ -7,6 +7,8 @@ import {
   VALID_PRESETS,
   parseRpage,
   importLocalFile,
+  serializeRpage,
+  utf8Bytes,
 } from '../../src/lib/rpage-io';
 
 const rpageJson = (over: Record<string, unknown> = {}) =>
@@ -79,5 +81,72 @@ describe('rpage-io (#282 + #296 정합)', () => {
   it('importLocalFile: 2 MB 초과 파일은 읽기 전에 거부한다', async () => {
     const big = new File([new Uint8Array(MAX_BYTES + 1)], 'big.rpage');
     await expect(importLocalFile(big)).rejects.toThrow(FILE_TOO_LARGE_MESSAGE);
+  });
+});
+
+describe('rpage-io 0031 (497 ④ 스키마 v1 · 2 MB · 왕복)', () => {
+  it('왕복: serializeRpage → parseRpage 가 preset·markdown·layout 을 보존한다', () => {
+    const md = '# 한글 제목\r\n이모지 😀 · 탭\t· 따옴표 "x" · 역슬래시 \\';
+    const json = serializeRpage('report', md, { marginMm: 15, fontPt: 10.5 });
+    const obj = JSON.parse(json);
+    expect(obj).toMatchObject({ schemaVersion: 1, app: 'repaginate', preset: 'report', markdown: md });
+    expect(typeof obj.updatedAt).toBe('string');
+    expect(parseRpage(json)).toEqual({
+      preset: 'report',
+      markdown: md,
+      forwardCompat: false,
+      layout: { marginMm: 15, fontPt: 10.5 },
+    });
+  });
+
+  it('왕복: 유효하지 않은 layout 은 저장하지 않는다', () => {
+    const json = serializeRpage('2col', 'x', { marginMm: 13, fontPt: 10 } as never);
+    expect(JSON.parse(json).layout).toBeUndefined();
+  });
+
+  it('utf8Bytes 는 한글 3 B · 이모지 4 B 로 센다', () => {
+    expect(utf8Bytes('가')).toBe(3);
+    expect(utf8Bytes('😀')).toBe(4);
+  });
+
+  it('serializeRpage: 직렬화 2 MB 초과는 거부한다', () => {
+    expect(() => serializeRpage('2col', 'a'.repeat(MAX_BYTES))).toThrow(FILE_TOO_LARGE_MESSAGE);
+  });
+
+  it('parseRpage: 문자열 입력도 2 MB 초과는 거부한다', () => {
+    expect(() => parseRpage(' '.repeat(MAX_BYTES + 1))).toThrow(FILE_TOO_LARGE_MESSAGE);
+  });
+
+  it('UTF-8 BOM 이 붙은 .rpage·.md 를 읽는다', async () => {
+    expect(parseRpage('\uFEFF' + rpageJson()).markdown).toBe('# 제목\n본문');
+    const md = new File(['\uFEFF# 노트'], '노트.md');
+    await expect(importLocalFile(md)).resolves.toEqual({ markdown: '# 노트' });
+  });
+
+  it('importLocalFile: .rpage 의 유효한 layout 을 돌려준다', async () => {
+    const f = new File([rpageJson({ layout: { marginMm: 20, fontPt: 9.5 } })], 'a.RPAGE');
+    await expect(importLocalFile(f)).resolves.toEqual({
+      preset: '2col',
+      markdown: '# 제목\n본문',
+      layout: { marginMm: 20, fontPt: 9.5 },
+    });
+  });
+
+  it('importLocalFile: 정확히 2 MB 는 허용, 1 B 초과는 거부 (경계)', async () => {
+    const exact = new File([new Uint8Array(MAX_BYTES).fill(0x61)], 'edge.txt');
+    await expect(importLocalFile(exact)).resolves.toMatchObject({ markdown: expect.any(String) });
+    const over = new File([new Uint8Array(MAX_BYTES + 1).fill(0x61)], 'edge.txt');
+    await expect(importLocalFile(over)).rejects.toThrow(FILE_TOO_LARGE_MESSAGE);
+  });
+
+  it.each([
+    ['배열 루트', '[]'],
+    ['null 루트', 'null'],
+    ['schemaVersion 문자열', rpageJson({ schemaVersion: '1' })],
+    ['schemaVersion NaN 대체(null)', rpageJson({ schemaVersion: null })],
+    ['markdown 숫자', rpageJson({ markdown: 3 })],
+    ['빈 문자열', ''],
+  ])('스키마 v1 위반(%s)은 안내 문구로 거부한다', (_n, json) => {
+    expect(() => parseRpage(json)).toThrow(INVALID_RPAGE_MESSAGE);
   });
 });

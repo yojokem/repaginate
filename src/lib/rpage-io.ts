@@ -41,6 +41,16 @@ export const MAX_FILE_BYTES = MAX_BYTES;
 export const INVALID_RPAGE_MESSAGE = '손상되었거나 지원하지 않는 .rpage 형식입니다.';
 export const FILE_TOO_LARGE_MESSAGE = '파일 크기는 2MB 이하만 지원합니다.';
 
+/** UTF-8 바이트 길이 (TextEncoder, 서로게이트 쌍 포함 정확) */
+export function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
+/** 0031: 메모장 등이 붙이는 UTF-8 BOM(U+FEFF) 1개를 앞에서 제거한다. */
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
 interface ParsedRpage {
   preset: PresetId;
   markdown: string;
@@ -52,9 +62,11 @@ interface ParsedRpage {
 
 /** .rpage JSON 본문을 검증·해석한다. */
 export function parseRpage(json: string): ParsedRpage {
+  // 0031: 문자열 경로(붙여넣기·테스트)도 파일 경로와 같은 2 MB 상한을 적용한다.
+  if (utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(json);
+    parsed = JSON.parse(stripBom(json));
   } catch {
     throw new Error(INVALID_RPAGE_MESSAGE);
   }
@@ -96,9 +108,16 @@ export function buildRpagePayload(preset: PresetId, markdown: string, layout?: L
   return payload;
 }
 
+/** 0031: 직렬화 결과가 2 MB를 넘으면 내려받기 전에 거부한다(불러오기 상한과 대칭). */
+export function serializeRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs): string {
+  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout));
+  if (utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
+  return json;
+}
+
 export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs): void {
-  const payload = buildRpagePayload(preset, markdown, layout);
-  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json;charset=utf-8' });
+  const json = serializeRpage(preset, markdown, layout);
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const a = document.createElement('a');
@@ -110,12 +129,15 @@ export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutP
   setTimeout(() => URL.revokeObjectURL(url), 60_000); // Safari 즉시 해제 시 0바이트 다운로드 방지 (#244)
 }
 
-export async function importLocalFile(file: File): Promise<{ preset?: PresetId; markdown: string }> {
+export async function importLocalFile(
+  file: File,
+): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs }> {
   if (file.size > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   const text = await file.text();
   if (file.name.toLowerCase().endsWith('.rpage')) {
-    const { preset, markdown } = parseRpage(text);
-    return { preset, markdown };
+    // 0031: 유효한 layout은 버리지 않고 돌려준다(298 #4 P5 왕복 보존). 호출부 반영은 layout-prefs 브랜치 몫.
+    const { preset, markdown, layout } = parseRpage(text);
+    return layout ? { preset, markdown, layout } : { preset, markdown };
   }
-  return { markdown: text }; // .md / .txt 직통
+  return { markdown: stripBom(text) }; // .md / .txt 직통
 }

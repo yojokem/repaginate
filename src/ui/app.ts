@@ -210,7 +210,14 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   saveRpageBtn.type = 'button';
   saveRpageBtn.textContent = '.rpage 저장';
   saveRpageBtn.addEventListener('click', () => {
-    exportRpage(preset, textarea.value);
+    try {
+      exportRpage(preset, textarea.value);
+    } catch (err) {
+      // 0031: 2 MB 초과 직렬화는 내려받기 전에 막고 안내만 띄운다(원문 불변).
+      // 2 MB 초과는 곧 64 KB 초과이므로 INPUT_TOO_LARGE(앞 64 KB만 적용) 복구 동선을 쓴다.
+      showToast('INPUT_TOO_LARGE', err instanceof Error ? err.message : undefined);
+      return;
+    }
     trackEvent('rpage_save', { preset, src: sourceChannel });
   });
 
@@ -317,7 +324,11 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         workerClient.reset();
         triggerCompile();
       } else if (spec.recovery === 'EXPORT_RPAGE') {
-        exportRpage(preset, textarea.value);
+        try {
+          exportRpage(preset, textarea.value);
+        } catch (err) {
+          showToast('INPUT_TOO_LARGE', err instanceof Error ? err.message : undefined); // 0031
+        }
       }
     });
     toast.append(msg, act);
