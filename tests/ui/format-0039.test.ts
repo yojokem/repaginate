@@ -56,6 +56,6 @@ describe('0039 LOW-537-1~3 CSS·접근성', () => {
   it('도움말 버튼 sticky 고정, 도움말 Tab 트랩', () => {
     expect(css).toMatch(/\.rp-format-help \{[^}]*position: sticky;[^}]*right: 0;/);
     const app = readFileSync('src/ui/app.ts', 'utf8');
-    expect(app).toMatch(/helpOverlay\.addEventListener\('keydown'[\s\S]*?'Tab'[\s\S]*?preventDefault/);
+    expect(app).toMatch(/document\.addEventListener\('keydown'[\s\S]*?helpOverlay\.hidden[\s\S]*?'Tab'[\s\S]*?preventDefault/); // 0040 LOW-540-2: document 단계
   });
 });

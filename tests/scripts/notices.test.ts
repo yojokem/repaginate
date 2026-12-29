@@ -32,7 +32,7 @@ describe('THIRD_PARTY_NOTICES 부록 (497 ⑥)', () => {
   });
   it('원문 누락 보고', () => {
     const pkgs = runtimePackages(lock).filter((p: { name: string }) => p.name === 'c');
-    expect(buildNotices('BASE', pkgs, new Map()).missing).toEqual(['c']);
+    expect(buildNotices('BASE', pkgs, new Map()).missing).toEqual(['c@3.0.0']);
   });
   it('멱등: 두 번 붙여도 부록 1개', () => {
     const pkgs = runtimePackages(lock).filter((p: { name: string }) => p.name === 'c');
@@ -76,12 +76,20 @@ describe('THIRD_PARTY_NOTICES 부록 (497 ⑥)', () => {
     ];
     const texts = new Map([['node_modules/m1', 'MIT (c) A'], ['node_modules/s1', 'BSD (c) B']]);
     const { text, missing } = buildNotices('B', pkgs, texts);
-    expect(missing).toEqual(['m2', 's2']);
+    expect(missing).toEqual(['m2@2.0.0', 's2@1.0.0']);
     expect(text).not.toContain('no own file');
   });
   it('LOW-519-1: applies to 목록은 name@version', () => {
     const pkgs = [{ key: 'node_modules/c', name: 'c', version: '3.0.0', license: 'ISC' }];
     const { text } = buildNotices('B', pkgs, new Map([['node_modules/c', 'ISC TEXT']]));
     expect(text).toContain('=== ISC (applies to: c@3.0.0) ===');
+  });
+  it('LOW-541-1: 누락 목록도 name@version (같은 이름 다른 버전 구분)', () => {
+    const pkgs = [
+      { key: 'node_modules/p', name: 'p', version: '2.0.0', license: 'MIT' },
+      { key: 'node_modules/x/node_modules/p', name: 'p', version: '1.0.0', license: 'MIT' },
+    ];
+    const { missing } = buildNotices('B', pkgs, new Map([['node_modules/p', 'MIT (c) P']]));
+    expect(missing).toEqual(['p@1.0.0']);
   });
 });

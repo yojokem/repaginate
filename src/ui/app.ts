@@ -183,6 +183,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     presetGroup.appendChild(btn);
   }
 
+  // 0038: 열어 둔 .rpage의 예약 meta(docId·rev). v0.2 UI는 만들거나 보여주지 않는다.
+  let fileMeta: RpageMeta | undefined;
   const sampleGroup = document.createElement('div');
   for (const s of SAMPLE_DOCS) {
     const btn = document.createElement('button');
@@ -193,14 +195,13 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       preset = s.id;
       syncPresetButtons();
       textarea.value = s.markdown;
+      fileMeta = undefined; // 0040 LOW-541-2: 샘플로 갈아타면 열어 둔 .rpage의 docId를 다른 내용에 싣지 않는다.
       triggerCompile();
       trackEvent('sample_load', { preset: s.id, via: 'button', sample: s.slug, src: sourceChannel });
     });
     sampleGroup.appendChild(btn);
   }
 
-  // 0038: 열어 둔 .rpage의 예약 meta(docId·rev). v0.2 UI는 만들거나 보여주지 않는다.
-  let fileMeta: RpageMeta | undefined;
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = '.rpage,.md,.txt';
@@ -349,14 +350,24 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     if (ev.target === helpOverlay) closeHelp();
   });
   // 0039 LOW-537-3: aria-modal 정합. 열려 있는 동안 Tab은 도움말 안에서만 돈다.
-  helpOverlay.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Tab') return;
-    const items = Array.from(helpBox.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])'));
-    if (items.length === 0) return;
+  // 0040 LOW-540-2: 포커스가 도움말 밖(body 등)으로 빠져도 잡히도록 document 단계에서 받고,
+  // 숨김·비활성 요소는 순환 목록에서 뺀다.
+  const helpFocusables = () =>
+    Array.from(helpBox.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])')).filter(
+      (el) => !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled,
+    );
+  document.addEventListener('keydown', (ev) => {
+    if (helpOverlay.hidden || ev.key !== 'Tab') return;
+    const items = helpFocusables();
+    if (items.length === 0) {
+      ev.preventDefault();
+      return;
+    }
     const first = items[0];
     const last = items[items.length - 1];
     const active = document.activeElement;
-    if (ev.shiftKey ? active === first || !helpBox.contains(active) : active === last || !helpBox.contains(active)) {
+    const outside = !(active instanceof HTMLElement) || !items.includes(active);
+    if (outside || (ev.shiftKey ? active === first : active === last)) {
       ev.preventDefault();
       (ev.shiftKey ? last : first).focus();
     }

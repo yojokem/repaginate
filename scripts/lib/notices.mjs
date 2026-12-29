@@ -69,7 +69,7 @@ export function buildNotices(base, pkgs, texts, notices = new Map()) {
     covered.add(p.license);
   }
   const canShare = (p) => SHARED_TEXT_LICENSES.has(p.license) && covered.has(p.license);
-  const missing = pkgs.filter((p) => !texts.has(p.key) && !canShare(p)).map((p) => p.name);
+  const missing = pkgs.filter((p) => !texts.has(p.key) && !canShare(p)).map(id); // 0040 LOW-541-1: name@version
   for (const p of pkgs) {
     if (texts.has(p.key) || !canShare(p)) continue;
     const g = [...groups.values()].find((x) => x.license === p.license);
