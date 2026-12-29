@@ -2,10 +2,12 @@
 // 입력: package-lock.json의 런타임(dev 아님) 패키지. 출력: public 본문 + 패키지 목록 + 라이선스 원문.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const ALLOWED_LICENSES = new Set(['Apache-2.0', 'MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'OFL-1.1']);
 export const APPENDIX_MARK = '--- Bundled npm packages (generated at build) ---';
 const LICENSE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license', 'COPYING'];
+const NOTICE_FILES = ['NOTICE', 'NOTICE.md', 'NOTICE.txt'];
 
 /** package-lock v3 packages 맵에서 런타임 패키지만 이름순으로 반환 */
 export function runtimePackages(lock) {
@@ -23,32 +25,57 @@ export function disallowed(pkgs) {
   return pkgs.filter((p) => !ALLOWED_LICENSES.has(p.license));
 }
 
-export function readLicenseText(root, key) {
-  for (const f of LICENSE_FILES) {
+function readFirst(root, key, files) {
+  for (const f of files) {
     const p = join(root, key, f);
     if (existsSync(p)) return readFileSync(p, 'utf8').trim();
   }
   return null;
 }
 
+export function readLicenseText(root, key) {
+  return readFirst(root, key, LICENSE_FILES);
+}
+
+/** Apache-2.0 §4(d): 배포물에 NOTICE가 있으면 그 귀속 문구를 재현 (515 LOW-515-2) */
+export function readNoticeText(root, key) {
+  return readFirst(root, key, NOTICE_FILES);
+}
+
+const hash = (t) => createHash('sha256').update(t).digest('hex');
+
 /**
- * base(public 본문) 뒤에 부록을 붙인다. 같은 라이선스 원문은 1회만 싣는다.
+ * base(public 본문) 뒤에 부록을 붙인다. texts·notices 키는 lock key (515 LOW-515-1).
+ * 원문은 내용 해시가 같을 때만 1회로 합친다. 저작권 문구가 다른 원문은 각각 싣는다.
  * 원문 파일이 없는 패키지는 같은 라이선스의 다른 패키지 원문을 참조한다.
  * 기존 부록이 있으면 교체(멱등).
  */
-export function buildNotices(base, pkgs, texts) {
+export function buildNotices(base, pkgs, texts, notices = new Map()) {
   const head = base.split(APPENDIX_MARK)[0].trimEnd();
   const lines = [head, '', APPENDIX_MARK, ''];
   for (const p of pkgs) lines.push(`- ${p.name}@${p.version} (${p.license})`);
-  const seen = new Map();
+  const groups = new Map(); // hash -> { license, text, users[] }
+  const covered = new Set();
   for (const p of pkgs) {
-    const t = texts.get(p.name);
-    if (t && !seen.has(p.license)) seen.set(p.license, { name: p.name, text: t });
+    const t = texts.get(p.key);
+    if (!t) continue;
+    const h = hash(t);
+    if (!groups.has(h)) groups.set(h, { license: p.license, text: t, users: [] });
+    groups.get(h).users.push(p.name);
+    covered.add(p.license);
   }
-  for (const [license, { name, text }] of seen) {
-    const users = pkgs.filter((p) => p.license === license).map((p) => p.name).join(', ');
-    lines.push('', `=== ${license} (applies to: ${users}; text from ${name}) ===`, '', text);
+  const missing = pkgs.filter((p) => !texts.has(p.key) && !covered.has(p.license)).map((p) => p.name);
+  for (const p of pkgs) {
+    if (texts.has(p.key) || !covered.has(p.license)) continue;
+    const g = [...groups.values()].find((x) => x.license === p.license);
+    g.users.push(`${p.name} (no own file)`);
   }
-  const missing = pkgs.filter((p) => !seen.has(p.license)).map((p) => p.name);
+  for (const { license, text, users } of groups.values()) {
+    lines.push('', `=== ${license} (applies to: ${users.join(', ')}) ===`, '', text);
+  }
+  for (const p of pkgs) {
+    const n = notices.get(p.key);
+    if (n) lines.push('', `=== NOTICE (${p.name}) ===`, '', n);
+  }
   return { text: lines.join('\n') + '\n', missing };
 }

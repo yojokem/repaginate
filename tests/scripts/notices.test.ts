@@ -23,12 +23,12 @@ describe('THIRD_PARTY_NOTICES 부록 (497 ⑥)', () => {
   });
   it('같은 라이선스 원문 1회, 원문 없는 패키지는 같은 라이선스 원문 공유', () => {
     const pkgs = runtimePackages(lock).filter((p: { name: string }) => p.name !== 'd');
-    const texts = new Map([['a', 'APACHE TEXT'], ['c', 'ISC TEXT']]);
+    const texts = new Map([['node_modules/a', 'APACHE TEXT'], ['node_modules/c', 'ISC TEXT']]);
     const { text, missing } = buildNotices('BASE\n', pkgs, texts);
     expect(missing).toEqual([]);
     expect(text.match(/APACHE TEXT/g)).toHaveLength(1);
     expect(text).toContain('- b@2.0.0 (Apache-2.0)');
-    expect(text).toContain('applies to: a, b');
+    expect(text).toContain('applies to: a, b (no own file)');
   });
   it('원문 누락 보고', () => {
     const pkgs = runtimePackages(lock).filter((p: { name: string }) => p.name === 'c');
@@ -36,10 +36,35 @@ describe('THIRD_PARTY_NOTICES 부록 (497 ⑥)', () => {
   });
   it('멱등: 두 번 붙여도 부록 1개', () => {
     const pkgs = runtimePackages(lock).filter((p: { name: string }) => p.name === 'c');
-    const texts = new Map([['c', 'ISC TEXT']]);
+    const texts = new Map([['node_modules/c', 'ISC TEXT']]);
     const once = buildNotices('BASE\n', pkgs, texts).text;
     const twice = buildNotices(once, pkgs, texts).text;
     expect(twice).toBe(once);
     expect(twice.split(APPENDIX_MARK)).toHaveLength(2);
+  });
+  it('LOW-515-1: 같은 MIT라도 저작권 문구가 다르면 각각 실림', () => {
+    const pkgs = [
+      { key: 'node_modules/m1', name: 'm1', version: '1', license: 'MIT' },
+      { key: 'node_modules/m2', name: 'm2', version: '1', license: 'MIT' },
+    ];
+    const texts = new Map([['node_modules/m1', 'MIT (c) Alice'], ['node_modules/m2', 'MIT (c) Bob']]);
+    const { text } = buildNotices('B', pkgs, texts);
+    expect(text).toContain('(c) Alice');
+    expect(text).toContain('(c) Bob');
+  });
+  it('LOW-515-1: 원문이 같으면 1회로 합침, 중첩 중복 이름도 lock key로 구분', () => {
+    const pkgs = [
+      { key: 'node_modules/p', name: 'p', version: '2', license: 'MIT' },
+      { key: 'node_modules/x/node_modules/p', name: 'p', version: '1', license: 'MIT' },
+    ];
+    const texts = new Map([['node_modules/p', 'SAME'], ['node_modules/x/node_modules/p', 'SAME']]);
+    const { text } = buildNotices('B', pkgs, texts);
+    expect(text.match(/SAME/g)).toHaveLength(1);
+  });
+  it('LOW-515-2: NOTICE 원문 재현', () => {
+    const pkgs = [{ key: 'node_modules/a', name: 'a', version: '1', license: 'Apache-2.0' }];
+    const { text } = buildNotices('B', pkgs, new Map([['node_modules/a', 'APACHE']]), new Map([['node_modules/a', 'Copyright Foo NOTICE']]));
+    expect(text).toContain('=== NOTICE (a) ===');
+    expect(text).toContain('Copyright Foo NOTICE');
   });
 });
