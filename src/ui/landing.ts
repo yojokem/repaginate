@@ -28,8 +28,8 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     pageTitle: 'Repaginate · 붙여 넣은 글을 A4 2단 PDF로',
     heroTitle: '붙여 넣은 글이 인쇄할 수 있는 A4 문서가 됩니다',
     heroBody:
-      '노션이나 메모 앱에서 복사한 내용을 붙여 넣으면 2단 요약, 개조식, 보고서 형식의 PDF로 다시 짜 줍니다. 설치도 로그인도 없고, 원문은 브라우저 안에서 처리합니다.',
-    cta: '무료로 바로 변환',
+      '붙여 넣은 원고를 인쇄할 수 있는 문서로 다시 짜는 편집기입니다. 노션이나 메모 앱에서 복사한 내용을 붙여 넣으면 2단 요약, 개조식, 보고서 형식의 PDF로 다시 짜 줍니다. 설치도 로그인도 없고, 원문은 브라우저 안에서 처리합니다.',
+    cta: '무료로 바로 조판하기',
     trustLine: '로그인 없이 씁니다. 원문은 서버로 보내지 않습니다.',
     howTitle: '작동 방식',
     howBody:
@@ -59,7 +59,7 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     pricingNotice:
       '1월 5일 v0.1까지는 모든 기본 형식을 무료로 씁니다. Pro는 1월 19일 v0.2부터 구매할 수 있습니다.',
     pricingFreeTitle: 'Free $0',
-    pricingFreeDetail: '모든 기본 형식 · PDF 하단에 작은 Repaginate 표기',
+    pricingFreeDetail: '모든 기본 형식 · 개인·상업 이용 가능 · PDF 하단에 작은 Repaginate 표기',
     pricingProTitle: 'Pro $29 한 번 결제',
     pricingProDetail:
       '하단 표기 제거 · v0.x 기간에 나오는 추가 템플릿 팩 포함(1월 19일부터) · 구매 후 14일 안에는 이유 없이 전액 환불 · 환불 시 라이선스 키는 즉시 비활성화',
@@ -69,11 +69,11 @@ export const LANDING_COPY_V1_1 = Object.freeze({
       '12월 24일 첫 공개 빌드, 12월 26일부터 repaginate.app에서 운영 중. 1월 5일 v0.1, 1월 19일 v0.2 예정.',
     roadmapBadge: '출시 예정',
     roadmapUpcoming: Object.freeze([
-      '한글·파워포인트 파일 불러오기',
+      '한글·파워포인트 원고를 불러와 다시 구성하기',
       '마인드맵 내보내기',
       '클라우드 동기화',
     ]),
-    navOpenApp: '변환기 열기',
+    navOpenApp: '편집기 열기',
     navPricing: '요금제',
     navRoadmap: '로드맵',
     navSupport: '지원',
@@ -95,7 +95,7 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     howBody: 'Paste, let it read your headings and lists, check the preview, then save the PDF.',
     pricingNotice:
       'Every basic layout is free through v0.1 (Jan 5). Pro becomes available with v0.2 (Jan 19).',
-    pricingFree: 'Free $0 · All basic layouts · Small Repaginate mark in the PDF footer',
+    pricingFree: 'Free $0 · All basic layouts · Personal and commercial use · Small Repaginate mark in the PDF footer',
     pricingPro:
       'Pro $29 one-time · Removes the footer mark · Includes template packs released during v0.x (from Jan 19) · Full refund within 14 days, no questions asked · Refunded license keys are deactivated immediately',
     roadmapStatus:
@@ -212,7 +212,7 @@ export function mountRepaginateLanding(
     });
   };
 
-  // 1) 상단 네비게이션 (#top — C-2 단색 잠금형 로고 · 변환기 열기 · 요금제 · 로드맵 · 지원)
+  // 1) 상단 네비게이션 (#top — C-2 단색 잠금형 로고 · 편집기 열기 · 요금제 · 로드맵 · 지원)
   const nav = document.createElement('header');
   nav.id = 'top';
   nav.className = 'rp-landing-nav';
@@ -257,7 +257,7 @@ export function mountRepaginateLanding(
   navLinks.append(openAppNav, pricingNav, roadmapNav, supportNav);
   nav.append(logoLink, navLinks);
 
-  // 2) 히어로 (#hero — 한 줄 가치 제안 · 설명 한 문단 · 무료 변환 CTA · 신뢰 한 줄)
+  // 2) 히어로 (#hero — 한 줄 가치 제안 · 설명 한 문단 · 무료 조판 CTA · 신뢰 한 줄)
   // 182 §5 준수: 가짜 HTML UI 목업 금지(실물 전/후 캡처 확정 전에는 그리지 않고 실제 샘플 프리필로 직결)
   const main = document.createElement('main');
 

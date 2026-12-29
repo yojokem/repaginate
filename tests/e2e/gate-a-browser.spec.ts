@@ -63,7 +63,7 @@ test.describe('Repaginate Gate A & M3 실브라우저 검증 (113·115·237번 �
     await expect(page.locator('[data-testid="preview-canvas"]')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 });
   });
 
-  test('6. [237 C-2] 루트(/) 에디토리얼 랜딩 로드 → 필수 푸터 4종+1 → 무료로 바로 변환 CTA 클릭 시 /app 진입', async ({ page }) => {
+  test('6. [237 C-2] 루트(/) 에디토리얼 랜딩 로드 → 필수 푸터 4종+1 → 무료로 바로 조판하기 CTA 클릭 시 /app 진입', async ({ page }) => {
     await page.goto(ROOT_URL, { waitUntil: 'load' });
     await expect(page.locator('[data-testid="editorial-landing"]')).toBeVisible();
     await expect(page.getByRole('link', { name: '이용약관' })).toHaveAttribute('href', '/terms.html');

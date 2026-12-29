@@ -124,6 +124,11 @@ describe('AC-3 (182 · 231 · 235 C-1-4 · #476) — 랜딩 카피 v1.1 · 과�
     const combined = `${koBlob}\n${enBlob}`;
 
     expect(combined).not.toMatch(/1초|100%|최초|유일|1위|최고|무제한|완벽|지원 중|제공 중|—|\bclean\b|\bproper\b/i);
+    // 478-피클 기준 B·D: 단독 변환 소구·내부 전략어·철회 문구 공개 카피 0
+    expect(combined).not.toMatch(/무료로 바로 변환|변환기|HWP를 PDF로|오피스 없이 변환|흩어진 원고|통합 구성 문서 편집기|\bconverter\b|filee/i);
+    expect(LANDING_COPY_V1_1.ko.cta).toBe('무료로 바로 조판하기');
+    expect(LANDING_COPY_V1_1.ko.navOpenApp).toBe('편집기 열기');
+    expect(LANDING_COPY_V1_1.ko.heroBody.startsWith('붙여 넣은 원고를 인쇄할 수 있는 문서로 다시 짜는 편집기입니다.')).toBe(true);
     // 소문자 repaginate는 도메인/이메일에만 등장해야 함
     const strippedDomains = combined.replace(/support@repaginate\.app|repaginate\.app/g, '');
     expect(strippedDomains).not.toContain('repaginate');
