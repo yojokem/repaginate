@@ -40,7 +40,8 @@ describe('0040 LOW-540-1 테마별 var 정의', () => {
 describe('0040 LOW-540-2 도움말 Tab 트랩', () => {
   it('document 단계에서 받고 숨김·비활성 요소를 뺀다', () => {
     expect(app).not.toMatch(/helpOverlay\.addEventListener\('keydown'/);
-    expect(app).toMatch(/document\.addEventListener\('keydown', \(ev\) => \{\s*if \(helpOverlay\.hidden \|\| ev\.key !== 'Tab'\) return;/);
+    expect(app).toMatch(/const onHelpTab = \(ev: KeyboardEvent\) => \{\s*if \(helpOverlay\.hidden \|\|[^)]*ev\.key !== 'Tab'\) return;/); // 0041 LOW-543-1 이름 있는 핸들러
+    expect(app).toMatch(/document\.addEventListener\('keydown', onHelpTab\)/);
     expect(app).toMatch(/closest\('\[hidden\]'\)[\s\S]{0,80}\.disabled/);
   });
 });

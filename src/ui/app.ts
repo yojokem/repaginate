@@ -352,12 +352,23 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   // 0039 LOW-537-3: aria-modal 정합. 열려 있는 동안 Tab은 도움말 안에서만 돈다.
   // 0040 LOW-540-2: 포커스가 도움말 밖(body 등)으로 빠져도 잡히도록 document 단계에서 받고,
   // 숨김·비활성 요소는 순환 목록에서 뺀다.
+  // 0041 LOW-543-3: CSS display:none / visibility:hidden 으로 숨긴 요소도 순환 목록에서 뺀다.
+  const helpShown = (el: HTMLElement) => {
+    for (let n: HTMLElement | null = el; n && n !== helpOverlay; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none') return false;
+      if (n === el && cs.visibility === 'hidden') return false;
+    }
+    return true;
+  };
   const helpFocusables = () =>
     Array.from(helpBox.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])')).filter(
-      (el) => !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled,
+      (el) => !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled && helpShown(el),
     );
-  document.addEventListener('keydown', (ev) => {
-    if (helpOverlay.hidden || ev.key !== 'Tab') return;
+  // 0041 LOW-543-1: 이름 있는 핸들러로 등록해 mount 해제 함수에서 떼어 낸다.
+  // 분리된(언마운트된) 오버레이는 Tab을 가로채지 않는다.
+  const onHelpTab = (ev: KeyboardEvent) => {
+    if (helpOverlay.hidden || !helpOverlay.isConnected || ev.key !== 'Tab') return;
     const items = helpFocusables();
     if (items.length === 0) {
       ev.preventDefault();
@@ -371,7 +382,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       ev.preventDefault();
       (ev.shiftKey ? last : first).focus();
     }
-  });
+  };
+  document.addEventListener('keydown', onHelpTab);
 
   editorCol.append(formatBar, textarea);
   main.append(editorCol, previewWrap, helpOverlay);
@@ -755,6 +767,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   return () => {
     window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('keydown', onHelpTab); // 0041 LOW-543-1
+    helpOverlay.hidden = true;
     if (draftTimer) clearTimeout(draftTimer);
     if (badgeTimer) clearTimeout(badgeTimer);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
