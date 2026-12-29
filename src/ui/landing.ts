@@ -1,7 +1,7 @@
 import { normalizeSourceChannel, trackEvent, type SourceChannel } from '../lib/analytics';
 import { resolvePrefillTarget } from '../lib/prefill';
 import { ENABLE_PRO_UI, POLAR_PRO_CHECKOUT_URL } from './pro-modal';
-import { BRAND_SOURCE_ATTR, getThemeController } from '../lib/theme';
+import { BRAND_SOURCE_ATTR, brandSourceMedia, getThemeController } from '../lib/theme';
 import { createThemeToggle } from './theme-toggle';
 
 /** 235-클로드 C-1-1 · 237-피클 확정 에디토리얼 컬러 토큰 정본 */
@@ -227,7 +227,7 @@ export function mountRepaginateLanding(
   const picture = document.createElement('picture');
   const darkSource = document.createElement('source');
   darkSource.srcset = '/brand/Repaginate-lockup-C2-dark.svg';
-  darkSource.media = '(prefers-color-scheme: dark)';
+  darkSource.media = brandSourceMedia(getThemeController().mode()); // 0044 LOW-557-1: 생성 시점부터 저장 모드
   darkSource.setAttribute(BRAND_SOURCE_ATTR, ''); // 0043 554 조건 5: 랜딩도 저장 테마로 마크 교체
   const lightImg = document.createElement('img');
   lightImg.src = '/brand/Repaginate-lockup-C2-light.svg';

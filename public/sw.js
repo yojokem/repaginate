@@ -6,7 +6,8 @@
  * - 그 밖(/api, Functions, 외부 출처, POST): 손대지 않음.
  */
 const VERSION = 'rp-sw-v2';
-const SHELL_STATIC = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+// 0044 LOW-558-2: /theme-init.js(첫 페인트 테마)도 셸 정적 자산. 이 목록은 아래 fetch에서 stale-while-revalidate로 응답한다.
+const SHELL_STATIC = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/theme-init.js'];
 const HTML_RE = /(?:src|href)=["'](\/(?:assets|fonts)\/[^"'?#\s]+)["']/g;
 const CSS_URL_RE = /url\(\s*["']?(\/(?:assets|fonts)\/[^"')?#\s]+)["']?\s*\)/g;
 // JS 안의 "/assets/x" · "/fonts/x" · "./x.js"(같은 /assets/ 기준) 문자열. 워커·지연 청크를 따라간다.
@@ -101,7 +102,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/fonts/')) {
+  if (url.pathname.startsWith('/fonts/') || SHELL_STATIC.includes(url.pathname)) {
     event.respondWith(
       caches.open(VERSION).then((c) =>
         c.match(req).then((hit) => {

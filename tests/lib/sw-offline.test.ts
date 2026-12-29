@@ -71,7 +71,7 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     await env.run('install');
     await env.run('activate');
     const c = [...env.store.values()][0];
-    expect([...c.keys()].sort()).toEqual(['/', '/assets/index-a1.css', '/assets/index-a1.js', '/fonts/Pretendard.woff2', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest']);
+    expect([...c.keys()].sort()).toEqual(['/', '/assets/index-a1.css', '/assets/index-a1.js', '/fonts/Pretendard.woff2', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/theme-init.js']); // 0044 LOW-558-2
     env.setOnline(false);
     expect((await env.nav('/'))._b).toBe(html('a1'));
     expect((await env.get('/assets/index-a1.js'))._b).toBe('js');

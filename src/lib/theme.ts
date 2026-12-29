@@ -122,10 +122,18 @@ interface MediaQueryLike {
   removeEventListener?(type: 'change', fn: () => void): void;
 }
 
+/** 0044 LOW-557-2: 다른 탭의 rp-theme 변경(storage 이벤트). key null = 다른 탭의 clear(). */
+export interface StorageEventLike { key: string | null }
+interface EventTargetLike {
+  addEventListener(type: 'storage', fn: (e: StorageEventLike) => void): void;
+  removeEventListener(type: 'storage', fn: (e: StorageEventLike) => void): void;
+}
+
 export interface ThemeDeps {
   doc: DocumentLike;
   storage: StorageLike | null;
   media: MediaQueryLike | null;
+  events?: EventTargetLike | null;
 }
 
 /** 브라우저 기본 의존성. localStorage 접근 자체가 throw하는 환경도 있다. */
@@ -134,7 +142,7 @@ export function browserThemeDeps(): ThemeDeps {
   try { storage = window.localStorage; } catch { storage = null; }
   let media: MediaQueryLike | null = null;
   try { media = window.matchMedia(SYSTEM_DARK_QUERY); } catch { media = null; }
-  return { doc: document, storage, media };
+  return { doc: document, storage, media, events: window };
 }
 
 /** 554 조건 1: 시스템 모드에서 OS 설정이 바뀌면 matchMedia change로 다시 맞춘다. */
@@ -149,6 +157,15 @@ export function createThemeController(deps: ThemeDeps): ThemeController {
   };
   const onSystem = () => sync();
   deps.media?.addEventListener?.('change', onSystem);
+  // 0044 LOW-557-2: 다른 탭이 바꾸면 저장값을 다시 읽어 맞춘다(이 탭은 저장하지 않음 = 핑퐁 0).
+  const onStorage = (e: StorageEventLike) => {
+    if (e.key !== null && e.key !== THEME_KEY) return;
+    const next = readThemeMode(deps.storage);
+    if (next === mode) return;
+    mode = next;
+    sync();
+  };
+  deps.events?.addEventListener('storage', onStorage);
   sync();
   return {
     mode: () => mode,
@@ -171,6 +188,7 @@ export function createThemeController(deps: ThemeDeps): ThemeController {
     },
     dispose() {
       deps.media?.removeEventListener?.('change', onSystem);
+      deps.events?.removeEventListener('storage', onStorage);
       subs.clear();
     },
   };

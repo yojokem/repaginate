@@ -23,7 +23,7 @@ import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
 import { trackEvent, toByteBucket } from '../lib/analytics';
 import { parseHandoffFragment, stripHandoffFromUrl, type HandoffResult } from '../lib/handoff';
 import { buildOutlinePanel, cleanPastedText, outlineJumpRange, renderRescueBadge } from './wire-ready';
-import { BRAND_SOURCE_ATTR, getThemeController } from '../lib/theme';
+import { BRAND_SOURCE_ATTR, brandSourceMedia, getThemeController } from '../lib/theme';
 import { createThemeToggle } from './theme-toggle';
 
 const ENCODER = new TextEncoder();
@@ -158,7 +158,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const brandPic = document.createElement('picture');
   const brandDarkSrc = document.createElement('source');
   brandDarkSrc.srcset = '/brand/Repaginate-mark-C2-light.svg';
-  brandDarkSrc.media = '(prefers-color-scheme: dark)';
+  brandDarkSrc.media = brandSourceMedia(getThemeController().mode()); // 0044 LOW-557-1: 생성 시점부터 저장 모드
   brandDarkSrc.setAttribute(BRAND_SOURCE_ATTR, ''); // 0043: 수동 테마면 media를 all/not all로 교체
   const brandImg = document.createElement('img');
   brandImg.src = '/brand/Repaginate-mark-C2.svg';
