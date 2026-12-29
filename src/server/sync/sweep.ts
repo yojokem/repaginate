@@ -10,7 +10,9 @@ export interface SweepLog { event: 'sweep'; at: number; sweptCount: number; scan
 export async function runSweep(db: D1Like, bucket: R2Like, now: number, o: { batchLimit?: number; listLimit?: number; ttlMs?: number } = {}): Promise<SweepLog> {
   const batch = Math.max(1, Math.min(o.batchLimit ?? SWEEP.batchLimit, 30));
   const st = await db.prepare('SELECT r2_cursor FROM sweep_state WHERE id = 1').first<{ r2_cursor: string | null }>();
-  const page = await bucket.list({ limit: o.listLimit ?? SWEEP.listLimit, cursor: st?.r2_cursor ?? undefined });
+  // LOW-511-1: R2 cursor는 불투명 토큰이라 앞쪽 삭제 후 위치가 보장되지 않음 → 마지막으로 살펴본 키를 sweep_state.r2_cursor 열에 두고 startAfter로 결정적 재개(열 이름은 마이그레이션 0 유지).
+  const after = st?.r2_cursor ?? undefined;
+  const page = await bucket.list({ limit: o.listLimit ?? SWEEP.listLimit, startAfter: after });
   const keys = page.objects.map((x) => x.key);
   const live = new Set<string>();
   if (keys.length) {
@@ -28,9 +30,10 @@ export async function runSweep(db: D1Like, bucket: R2Like, now: number, o: { bat
   }
   let swept = 0;
   for (const k of victims) { try { await bucket.delete(k); swept++; } catch { /* 다음 회차 재시도(멱등) */ } }
-  // 커서: 이번 페이지를 끝까지 처리했으면 R2 커서 전진(끝이면 null=처음부터), 상한에 걸렸으면 그대로 두고 다음 회차에 같은 페이지 재조회(삭제분은 이미 빠짐).
+  // 재개 키: 상한에 걸렸으면 마지막으로 살펴본 키 다음부터, 페이지를 끝냈으면 truncated일 때만 마지막 키(끝이면 null=처음부터).
   const pageDone = lastIdx === page.objects.length - 1;
-  const nextCursor = pageDone ? (page.truncated ? page.cursor ?? null : null) : st?.r2_cursor ?? null;
+  const lastKey = lastIdx >= 0 ? page.objects[lastIdx].key : after ?? null;
+  const nextCursor = pageDone && !page.truncated ? null : lastKey;
   await db.batch([
     db.prepare('DELETE FROM rate WHERE window_start < ?').bind(now - SWEEP.rateKeepMs),
     db.prepare('DELETE FROM magic_tokens WHERE expires_at <= ?').bind(now),

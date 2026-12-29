@@ -33,19 +33,21 @@ function d1(): D1Like & { raw: DatabaseSync } {
     },
   };
 }
-function r2(): R2Like & { m: Map<string, { body: Uint8Array; uploaded: Date }>; deletes: number; now: number } {
+function r2(opaque = false): R2Like & { m: Map<string, { body: Uint8Array; uploaded: Date }>; deletes: number; now: number } {
   const m = new Map<string, { body: Uint8Array; uploaded: Date }>();
   const o = {
     m, deletes: 0, now: 0,
     async put(k: string, body: Uint8Array) { m.set(k, { body, uploaded: new Date(o.now) }); },
     async get(k: string) { const v = m.get(k); return v ? { arrayBuffer: async () => v.body.slice().buffer as ArrayBuffer } : null; },
     async delete(k: string | string[]) { o.deletes++; for (const x of [k].flat()) m.delete(x); },
-    async list({ limit = 1000, cursor }: { limit?: number; cursor?: string }) {
-      // R2처럼 키 위치 기반 커서(앞쪽 삭제로 밀리지 않음).
-      const rest = [...m.keys()].sort().filter((k) => cursor === undefined || k > cursor);
+    async list({ limit = 1000, cursor, startAfter }: { limit?: number; cursor?: string; startAfter?: string }) {
+      // startAfter는 키 기준(R2 문서 보장). opaque=true면 cursor를 오프셋 토큰으로 흉내(511 (b) 최악 가정).
+      const all = [...m.keys()].sort();
+      const off = opaque && cursor !== undefined ? Number(cursor) : 0;
+      const rest = all.filter((k) => (startAfter === undefined || k > startAfter) && (opaque || cursor === undefined || k > cursor)).slice(off);
       const objs = rest.slice(0, limit).map((key) => ({ key, uploaded: m.get(key)!.uploaded }));
       const truncated = rest.length > objs.length;
-      return { objects: objs, truncated, cursor: truncated ? objs[objs.length - 1].key : undefined };
+      return { objects: objs, truncated, cursor: truncated ? (opaque ? String(off + objs.length) : objs[objs.length - 1].key) : undefined };
     },
   };
   return o;
@@ -181,6 +183,31 @@ describe('0029 runSweep', () => {
     const c = await runSweep(db, b, NOW, { listLimit: 3 });
     expect([c.sweptCount, c.remaining]).toEqual([2, false]);
     expect(db.raw.prepare('SELECT r2_cursor FROM sweep_state').get()).toEqual({ r2_cursor: null });
+  });
+  it('LOW-511-1: 불투명 cursor여도 startAfter 재개라 한 바퀴 안에 전부 회수(건너뜀 0)', async () => {
+    const db = d1(), b = r2(true); b.now = NOW - 48 * 3_600_000;
+    const k0 = (n: number) => `u/o/1-${String(n).padStart(16, '0')}`;
+    for (let i = 0; i < 60; i++) await b.put(k0(i), new Uint8Array());
+    const runs = [];
+    for (let i = 0; i < 2; i++) runs.push(await runSweep(db, b, NOW, { listLimit: 20 }));
+    // 오프셋 cursor였다면 2회차가 20~39를 건너뛰고 40~59를 지움(511 (b) 재현). startAfter면 순서대로 0~39.
+    expect([...b.m.keys()].sort()).toEqual(Array.from({ length: 20 }, (_, i) => k0(40 + i)));
+    runs.push(await runSweep(db, b, NOW, { listLimit: 20 }));
+    expect(runs.map((r) => r.sweptCount)).toEqual([20, 20, 20]);
+    expect(b.m.size).toBe(0);
+    expect(db.raw.prepare('SELECT r2_cursor FROM sweep_state').get()).toEqual({ r2_cursor: null });
+  });
+  it('LOW-511-1: 상한에 걸린 페이지는 마지막으로 살펴본 키 다음부터, live/fresh는 재검사 0', async () => {
+    const db = d1(), b = r2(true); await user(db, 'u');
+    const k0 = (n: number) => `u/a/1-${String(n).padStart(16, '0')}`; // 사전순 = 숫자순
+    b.now = NOW - 1000; await b.put(k0(0), new Uint8Array()); // fresh, 맨 앞
+    b.now = NOW - 48 * 3_600_000; for (let i = 1; i <= 30; i++) await b.put(k0(i), new Uint8Array());
+    const a = await runSweep(db, b, NOW);
+    expect([a.sweptCount, a.remaining]).toEqual([25, true]);
+    expect(db.raw.prepare('SELECT r2_cursor FROM sweep_state').get()).toEqual({ r2_cursor: k0(25) });
+    const c = await runSweep(db, b, NOW);
+    expect([c.sweptCount, c.scanned, c.remaining]).toEqual([5, 5, false]);
+    expect([...b.m.keys()]).toEqual([k0(0)]);
   });
   it('worker: fetch 404, scheduled는 waitUntil로 sweep 1회', async () => {
     expect((await worker.fetch()).status).toBe(404);

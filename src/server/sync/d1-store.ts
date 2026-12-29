@@ -16,7 +16,7 @@ export interface R2Like {
   put(key: string, body: Uint8Array): Promise<unknown>;
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
   delete(keys: string | string[]): Promise<void>;
-  list(o: { limit?: number; cursor?: string }): Promise<{ objects: R2ObjectLike[]; truncated: boolean; cursor?: string }>;
+  list(o: { limit?: number; cursor?: string; startAfter?: string }): Promise<{ objects: R2ObjectLike[]; truncated: boolean; cursor?: string }>;
 }
 
 const changed = (r: D1Result) => (r.meta?.changes ?? 0) === 1;
