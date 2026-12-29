@@ -96,7 +96,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (url.pathname === '/') event.waitUntil(caches.open(VERSION).then((c) => cacheShell(c, res.clone())));
+          // 0050 LOW-575-1: 런타임 셸 갱신에서 cacheShell이 던지면(끊김+이 캐시 셸 없음+다른 캐시 셸 있음) 저장만 건너뛴다.
+          // 응답은 이미 돌려줬고 install 전용 실패 신호라 여기선 삼킨다(waitUntil 미처리 reject 방지).
+          if (url.pathname === '/') event.waitUntil(caches.open(VERSION).then((c) => cacheShell(c, res.clone())).catch(() => {}));
           return res;
         })
         .catch(() => caches.match('/', { cacheName: VERSION }).then((r) => r || Response.error())),

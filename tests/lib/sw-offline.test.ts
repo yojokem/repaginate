@@ -190,8 +190,29 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     const env = setup(site);
     env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
     env.failOn('/assets/index-b2.js');
-    env.caches.delete = async () => { throw new Error('delete failed'); };
+    const deleted: string[] = [];
+    env.caches.delete = async (n: string) => { deleted.push(n); throw new Error('delete failed'); };
     await expect(env.run('install')).rejects.toThrow(/install interrupted/);
+    // 0050 LOW-573-1: 삭제 호출 자체도 단언(마커 경로가 실제로 delete를 부른다)
+    expect(deleted).toEqual(['rp-sw-v2']);
+  });
+
+  it('0050 LOW-575-1: 런타임 "/" 탐색 중 cacheShell이 던져도 waitUntil이 reject하지 않고 응답은 정상 · 셸 저장 없음', async () => {
+    const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
+    env.failOn('/assets/index-b2.js');
+    const r: any = await env.nav('/');
+    expect(r?._b).toBe(html('b2'));
+    expect(env.store.get('rp-sw-v2')?.get('/')).toBeUndefined();
+    expect(env.store.get('rp-sw-v0-old')?.get('/')?._b).toBe(html('a1'));
+  });
+
+  it('0050 LOW-575-1: 런타임 cacheShell 정상 경로는 그대로 셸 저장', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.nav('/');
+    expect(env.store.get('rp-sw-v2')?.get('/')?._b).toBe(html('a1'));
   });
 
   it('0048 LOW-568-2: 성공한 설치·첫 설치 끊김은 새 캐시를 지우지 않는다', async () => {
