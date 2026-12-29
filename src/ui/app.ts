@@ -275,9 +275,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     textarea.setSelectionRange(ed.start, ed.end);
     // 실행 취소 스택 보존: insertText는 Ctrl/Cmd+Z 1회로 되돌아간다. 미지원 환경만 setRangeText + input 이벤트.
     const ok = typeof document.execCommand === 'function' && document.execCommand('insertText', false, ed.insert);
-    if (!ok || textarea.value.slice(ed.start, ed.start + ed.insert.length) !== ed.insert) {
+    // 0042 LOW-545-2: execCommand가 성공했으면 다시 쓰지 않는다(maxlength·IME 조합 중 검증 불일치 시 중복 삽입 방지).
+    if (!ok) {
       textarea.setRangeText(ed.insert, ed.start, ed.end, 'end');
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (textarea.value.slice(ed.start, ed.start + ed.insert.length) !== ed.insert) {
+      console.warn('[repaginate] format insert mismatch; left as the browser applied it');
     }
     textarea.setSelectionRange(ed.selStart, ed.selEnd);
   };
@@ -357,7 +360,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     for (let n: HTMLElement | null = el; n && n !== helpOverlay; n = n.parentElement) {
       const cs = getComputedStyle(n);
       if (cs.display === 'none') return false;
-      if (n === el && cs.visibility === 'hidden') return false;
+      // 0042 LOW-546-1: collapse도 표 밖에서는 hidden과 같다.
+      if (n === el && (cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false;
     }
     return true;
   };

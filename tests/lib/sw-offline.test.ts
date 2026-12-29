@@ -135,6 +135,15 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     expect((await env.get('/assets/index-a1.js'))._b).toBe('js1');
   });
 
+  it('0042 LOW-545-1: 첫 설치 중 자산 fetch가 끊겨도 셸은 저장 → 첫 오프라인 재방문에 셸 응답', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.failOn('/assets/index-a1.js');
+    await env.run('install');
+    env.setOnline(false);
+    expect((await env.nav('/'))._b).toBe(html('a1'));
+  });
+
   it('LOW-520-1: 셸 put은 자산 put 뒤', async () => {
     const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
     const env = setup(site);

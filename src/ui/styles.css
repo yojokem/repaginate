@@ -17,6 +17,8 @@
   --rp-control-border: var(--muted);
   --rp-accent: var(--accent);
   --rp-on-accent: var(--on-accent);
+  /* 0042 LOW-545-3: 도움말 막은 테마와 무관하게 어둡게 (값은 546-Muse 예시, 실측 후 Muse 확정) */
+  --rp-scrim: rgb(20 20 18 / 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -28,6 +30,7 @@
     --accent: #C46A5A;
     --on-accent: #141412;
     --rule: #34322D;
+    --rp-scrim: rgb(0 0 0 / 0.6);
   }
 }
 
@@ -179,7 +182,7 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--rp-text) 40%, transparent);
+  background: var(--rp-scrim);
 }
 .rp-help[hidden] { display: none; }
 .rp-help-box {

@@ -50,7 +50,8 @@ async function cacheShell(c, res) {
     queue = next;
   }
   // LOW-520-1: 셸은 자산 루프가 끝난 뒤, 네트워크 끊김이 없었을 때만 저장. 끊기면 옛 셸(옛 자산과 짝)이 남는다.
-  if (!broken) await c.put('/', res);
+  // 0042 LOW-545-1: 이 캐시에 옛 셸이 없으면(첫 설치) 끊겨도 셸은 저장한다. 셸 없이 실패하는 것보다 낫다.
+  if (!broken || !(await c.match('/'))) await c.put('/', res);
 }
 
 self.addEventListener('install', (event) => {
