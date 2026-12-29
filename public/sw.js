@@ -56,7 +56,11 @@ async function cacheShell(c, res) {
   // 끊기면 새 캐시엔 셸이 없지만 옛 캐시엔 있다 → 설치를 실패시켜 옛 워커·옛 캐시를 그대로 둔다(activate가 지우지 않게).
   if (!broken) { await c.put('/', res); return; }
   if (await c.match('/')) return;
-  if (await caches.match('/')) throw new Error('rp-sw: update install interrupted; keeping previous worker');
+  if (await caches.match('/')) {
+    const e = new Error('rp-sw: update install interrupted; keeping previous worker');
+    e.rpOrphan = true; // 0049 MED-571-1: 이 캐시엔 셸이 없음이 확인된 경우만 install catch가 지운다
+    throw e;
+  }
   await c.put('/', res);
 }
 
@@ -65,8 +69,10 @@ self.addEventListener('install', (event) => {
     caches.open(VERSION)
       .then((c) => c.addAll(SHELL_STATIC).then(() => fetch('/', { cache: 'no-cache' }).then((r) => cacheShell(c, r))))
       // 0048 LOW-568-2: 끊긴 갱신 설치가 실패하면 이번 설치가 채운 새 캐시를 지운다(고아 캐시 방지).
-      // throw 조건상 이 캐시엔 셸이 없고 옛 셸은 다른 이름의 캐시에 있다 → 옛 워커는 이 캐시를 쓰지 않는다.
-      .catch((e) => caches.delete(VERSION).then(() => { throw e; }))
+      // 0049 MED-571-1: 지우는 건 cacheShell이 rpOrphan을 단 경우(이 캐시에 셸 없음 확인)만. 동일 VERSION 갱신에서
+      // addAll·fetch('/')가 실패하면 같은 이름의 캐시가 옛 워커의 라이브 캐시이므로 지우지 않는다.
+      // 삭제 자체가 실패해도 원래 오류를 다시 던진다(오류 가림 방지).
+      .catch((e) => (e && e.rpOrphan ? caches.delete(VERSION).catch(() => {}) : Promise.resolve()).then(() => { throw e; }))
       .then(() => self.skipWaiting()),
   );
 });

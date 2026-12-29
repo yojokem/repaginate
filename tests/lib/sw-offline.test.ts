@@ -61,7 +61,7 @@ function setup(site: Record<string, string>) {
   };
   const nav = (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } });
   const get = (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'cors' } });
-  return { store, run, nav, get, setOnline: (v: boolean) => { online = v; }, fetched: () => fetchedPaths, fetchCount: () => fetchedPaths.length, failOn: (p: string) => { failing.add(p); } };
+  return { store, caches, run, nav, get, setOnline: (v: boolean) => { online = v; }, fetched: () => fetchedPaths, fetchCount: () => fetchedPaths.length, failOn: (p: string) => { failing.add(p); } };
 }
 
 const html = (h: string) => `<!doctype html><link rel="stylesheet" href="/assets/index-${h}.css"><script type="module" src="/assets/index-${h}.js"></script>`;
@@ -166,6 +166,32 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     await expect(env.run('install')).rejects.toThrow(/install interrupted/);
     expect(env.store.has('rp-sw-v2')).toBe(false);
     expect([...env.store.keys()]).toEqual(['rp-sw-v0-old']);
+  });
+
+  it('0049 MED-571-1: 동일 VERSION 갱신에서 addAll·fetch(\'/\')가 실패해도 옛 워커의 라이브 캐시(같은 이름)는 그대로', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    for (const fail of ['/icon-512.png', '/']) {
+      const env = setup(site);
+      await env.run('install');
+      const before = env.store.get('rp-sw-v2')!;
+      expect(before.get('/')?._b).toBe(html('a1'));
+      env.failOn(fail);
+      await expect(env.run('install')).rejects.toThrow(/network/);
+      expect(env.store.get('rp-sw-v2')).toBe(before);
+      expect(before.get('/')?._b).toBe(html('a1'));
+      env.setOnline(false);
+      const r: any = await env.nav('/');
+      expect(r?._b).toBe(html('a1'));
+    }
+  });
+
+  it('0049 MED-571-1: 고아 캐시 삭제가 reject해도 원래 install 오류가 그대로 던져진다', async () => {
+    const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
+    env.failOn('/assets/index-b2.js');
+    env.caches.delete = async () => { throw new Error('delete failed'); };
+    await expect(env.run('install')).rejects.toThrow(/install interrupted/);
   });
 
   it('0048 LOW-568-2: 성공한 설치·첫 설치 끊김은 새 캐시를 지우지 않는다', async () => {
