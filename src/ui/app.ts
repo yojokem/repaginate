@@ -348,6 +348,19 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   helpOverlay.addEventListener('click', (ev) => {
     if (ev.target === helpOverlay) closeHelp();
   });
+  // 0039 LOW-537-3: aria-modal 정합. 열려 있는 동안 Tab은 도움말 안에서만 돈다.
+  helpOverlay.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Tab') return;
+    const items = Array.from(helpBox.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])'));
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (ev.shiftKey ? active === first || !helpBox.contains(active) : active === last || !helpBox.contains(active)) {
+      ev.preventDefault();
+      (ev.shiftKey ? last : first).focus();
+    }
+  });
 
   editorCol.append(formatBar, textarea);
   main.append(editorCol, previewWrap, helpOverlay);

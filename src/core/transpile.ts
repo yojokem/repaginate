@@ -90,6 +90,8 @@ function emitTable(lines: string[]): string {
 /** 298 #4 P1 수동 쪽 나눔 마커: `<!-- pagebreak -->` 또는 `\\newpage` (앞뒤 공백만 허용) */
 export const PAGEBREAK_LINE = /^\s*(?:<!--\s*pagebreak\s*-->|\\newpage)\s*$/;
 
+const QUOTE_LINE = /^\s{0,3}>\s?(.*)$/;
+
 export function markdownToTypst(rawInput: string): string {
   // 84-클로드B C1: 바이트 상한은 펜스 구분 없이 전체 입력 기준으로 계산한다(기존 유지).
   // 1단계 normalizePaste(한글 구간 NFC · U+2500→U+2014 · NBSP 보존)는 아래 2단계에서
@@ -136,10 +138,19 @@ export function markdownToTypst(rawInput: string): string {
       out.push(emitTable(tbl));
       continue;
     }
-    // 0037: 인용 줄 `> 글`(툴바 인용 · 노션 클리너 콜아웃) → 블록 인용. 빈 `>` 줄은 빈 줄.
-    const quote = line.match(/^\s{0,3}>\s?(.*)$/);
-    if (quote) {
-      out.push(quote[1].trim() === '' ? '' : `#quote(block: true)[${formatInline(quote[1])}]`);
+    // 0037: 인용 줄 `> 글`(툴바 인용 · 노션 클리너 콜아웃) → 블록 인용.
+    // 0039 (537 요청): 이어진 `>` 줄은 인용 1개로 묶는다. 본문과 같은 규칙(줄바꿈 = 띄어쓰기, 빈 `>` 줄 = 문단 나눔).
+    if (QUOTE_LINE.test(line)) {
+      const body: string[] = [];
+      while (i < lines.length && QUOTE_LINE.test(lines[i])) {
+        const t = lines[i].replace(QUOTE_LINE, '$1');
+        body.push(t.trim() === '' ? '' : formatInline(t));
+        i++;
+      }
+      i--;
+      while (body.length && body[0] === '') body.shift();
+      while (body.length && body[body.length - 1] === '') body.pop();
+      if (body.length) out.push(`#quote(block: true)[${body.join('\n')}]`);
       continue;
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/);

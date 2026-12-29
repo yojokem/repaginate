@@ -66,8 +66,29 @@ export function formatEdit(kind: FormatKind, value: string, selStart: number, se
       const insert = wrap.mark + wrap.placeholder + wrap.mark;
       return { start: s, end: e, insert, selStart: s + wrap.mark.length, selEnd: s + wrap.mark.length + wrap.placeholder.length };
     }
+    // 0039 LOW-537-4: 앞 공백도 표식 밖에 둔다.
+    const lead = sel.length - sel.trimStart().length;
+    s += lead;
     e -= trail;
-    const inner = value.slice(s, e);
+    const m = wrap.mark.length;
+    const core = value.slice(s, e);
+    // 0039 LOW-537-4: 이미 같은 표식이면 해제(토글). 기울임은 굵게(`**`)를 기울임으로 오인하지 않는다.
+    const isBoldLike = (t: string) => t.startsWith('**') && !t.startsWith('***');
+    const selfWrapped =
+      core.length > 2 * m && core.startsWith(wrap.mark) && core.endsWith(wrap.mark) && !(kind === 'italic' && isBoldLike(core));
+    if (selfWrapped) {
+      const body = core.slice(m, core.length - m);
+      return { start: s, end: e, insert: body, selStart: s, selEnd: s + body.length };
+    }
+    const around =
+      s >= m &&
+      value.slice(s - m, s) === wrap.mark &&
+      value.slice(e, e + m) === wrap.mark &&
+      !(kind === 'italic' && (value[s - 2] === '*' || value[e + 1] === '*'));
+    if (around) {
+      return { start: s - m, end: e + m, insert: core, selStart: s - m, selEnd: s - m + core.length };
+    }
+    const inner = core;
     const insert = wrap.mark + inner + wrap.mark;
     return { start: s, end: e, insert, selStart: s + wrap.mark.length, selEnd: s + wrap.mark.length + inner.length };
   }

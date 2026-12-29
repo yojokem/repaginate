@@ -165,7 +165,12 @@ html, body {
 .rp-format-bar button:active { background: var(--rp-text); color: var(--rp-bg); }
 .rp-format-bar button[data-format="bold"] { font-weight: 700; }
 .rp-format-bar button[data-format="italic"] { font-style: italic; }
-.rp-format-bar .rp-format-help { margin-left: auto; }
+.rp-format-bar .rp-format-help {
+  margin-left: auto;
+  /* 0039 LOW-537-2: 좁은 화면 가로 스크롤 중에도 도움말 버튼은 오른쪽 끝에 고정 */
+  position: sticky;
+  right: 0;
+}
 .rp-help {
   position: fixed;
   inset: 0;
@@ -174,7 +179,7 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--ink) 40%, transparent);
+  background: color-mix(in srgb, var(--rp-text) 40%, transparent);
 }
 .rp-help[hidden] { display: none; }
 .rp-help-box {
