@@ -136,6 +136,12 @@ export function markdownToTypst(rawInput: string): string {
       out.push(emitTable(tbl));
       continue;
     }
+    // 0037: 인용 줄 `> 글`(툴바 인용 · 노션 클리너 콜아웃) → 블록 인용. 빈 `>` 줄은 빈 줄.
+    const quote = line.match(/^\s{0,3}>\s?(.*)$/);
+    if (quote) {
+      out.push(quote[1].trim() === '' ? '' : `#quote(block: true)[${formatInline(quote[1])}]`);
+      continue;
+    }
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
     if (heading) {
       out.push(`${'='.repeat(heading[1].length)} ${formatInline(heading[2])}`);

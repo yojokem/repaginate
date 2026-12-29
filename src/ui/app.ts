@@ -1,4 +1,5 @@
 import { ERROR_CATALOG, type ErrorCode } from '../lib/errors';
+import { FORMAT_META, FORMAT_ORDER, SHORTCUT_ROWS, formatEdit, formatFromKey, type FormatEdit, type FormatKind } from './format';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
 import { exportRpage, importLocalFile, saveFailMessage, type PresetId } from '../lib/rpage-io';
@@ -259,7 +260,95 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     iosNote.textContent = 'iOS Safari에서는 [PDF 저장]을 눌러 전체 페이지를 확인·저장할 수 있어요.';
     previewWrap.appendChild(iosNote);
   }
-  main.append(textarea, previewWrap);
+  // 0037: 편집 보조 툴바(편집 영역 바로 위, 같은 열 폭) + 단축키 도움말. textarea 1개 모델 유지.
+  const editorCol = document.createElement('div');
+  editorCol.className = 'rp-editor-col';
+  const formatBar = document.createElement('div');
+  formatBar.className = 'rp-format-bar';
+  formatBar.setAttribute('role', 'toolbar');
+  formatBar.setAttribute('aria-label', '서식');
+  const applyEdit = (ed: FormatEdit) => {
+    textarea.focus();
+    textarea.setSelectionRange(ed.start, ed.end);
+    // 실행 취소 스택 보존: insertText는 Ctrl/Cmd+Z 1회로 되돌아간다. 미지원 환경만 setRangeText + input 이벤트.
+    const ok = typeof document.execCommand === 'function' && document.execCommand('insertText', false, ed.insert);
+    if (!ok || textarea.value.slice(ed.start, ed.start + ed.insert.length) !== ed.insert) {
+      textarea.setRangeText(ed.insert, ed.start, ed.end, 'end');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    textarea.setSelectionRange(ed.selStart, ed.selEnd);
+  };
+  const runFormat = (kind: FormatKind) => {
+    if (textarea.disabled) return;
+    applyEdit(formatEdit(kind, textarea.value, textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0));
+  };
+  for (const kind of FORMAT_ORDER) {
+    const meta = FORMAT_META[kind];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = meta.label;
+    btn.dataset.format = kind;
+    btn.setAttribute('aria-label', meta.aria);
+    btn.title = meta.key ? `${meta.aria} (Ctrl/⌘+${meta.key})` : meta.aria;
+    // 버튼을 눌러도 textarea 선택이 풀리지 않게 포커스 이동을 막는다.
+    btn.addEventListener('mousedown', (ev) => ev.preventDefault());
+    btn.addEventListener('click', () => runFormat(kind));
+    formatBar.appendChild(btn);
+  }
+  const helpBtn = document.createElement('button');
+  helpBtn.type = 'button';
+  helpBtn.className = 'rp-format-help';
+  helpBtn.textContent = '?';
+  helpBtn.setAttribute('aria-label', '단축키 도움말');
+  helpBtn.setAttribute('aria-haspopup', 'dialog');
+  helpBtn.title = '단축키 도움말';
+  formatBar.appendChild(helpBtn);
+
+  const helpOverlay = document.createElement('div');
+  helpOverlay.className = 'rp-help';
+  helpOverlay.setAttribute('role', 'dialog');
+  helpOverlay.setAttribute('aria-modal', 'true');
+  helpOverlay.setAttribute('aria-label', '단축키 도움말');
+  helpOverlay.hidden = true;
+  const helpBox = document.createElement('div');
+  helpBox.className = 'rp-help-box';
+  const helpTitle = document.createElement('p');
+  helpTitle.className = 'rp-help-title';
+  helpTitle.textContent = '단축키';
+  const helpTable = document.createElement('table');
+  for (const [keys, what] of SHORTCUT_ROWS) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = keys;
+    const td = document.createElement('td');
+    td.textContent = what;
+    tr.append(th, td);
+    helpTable.appendChild(tr);
+  }
+  const helpClose = document.createElement('button');
+  helpClose.type = 'button';
+  helpClose.textContent = '닫기';
+  helpBox.append(helpTitle, helpTable, helpClose);
+  helpOverlay.appendChild(helpBox);
+  const openHelp = () => {
+    helpOverlay.hidden = false;
+    helpClose.focus();
+  };
+  const closeHelp = () => {
+    if (helpOverlay.hidden) return false;
+    helpOverlay.hidden = true;
+    textarea.focus(); // 531 P-4: 닫은 뒤 편집 영역으로 포커스 복귀
+    return true;
+  };
+  helpBtn.addEventListener('click', openHelp);
+  helpClose.addEventListener('click', () => closeHelp());
+  helpOverlay.addEventListener('click', (ev) => {
+    if (ev.target === helpOverlay) closeHelp();
+  });
+
+  editorCol.append(formatBar, textarea);
+  main.append(editorCol, previewWrap, helpOverlay);
 
   // 0013c 연결: 목차 패널(353 시안 H1~H3) · Rescue Badge 자리. outlineToHtml은 이스케이프 완료 HTML만 돌려준다.
   const outlinePanel = document.createElement('nav');
@@ -570,10 +659,14 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     }
   });
 
-  // 단축키 4종 (#278): Cmd/Ctrl+S, Cmd/Ctrl+Enter, Alt+1/2/3, Esc
+  // 단축키 (#278 + 0037): Cmd/Ctrl+B·I(편집 영역), Cmd/Ctrl+S, Cmd/Ctrl+Enter, Alt+1/2/3, Esc
   const onKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 's') {
+    const fmt = e.target === textarea ? formatFromKey(e) : null; // 0037: 편집 영역 안에서만 B·I
+    if (fmt) {
+      e.preventDefault();
+      runFormat(fmt);
+    } else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       doExportPdf();
     } else if (mod && e.key === 'Enter') {
@@ -585,7 +678,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         e.preventDefault();
         setPreset(altPreset);
       } else if (e.key === 'Escape') {
-        toast.hidden = true;
+        if (!closeHelp()) toast.hidden = true;
       }
     }
   };
