@@ -25,6 +25,7 @@ import { parseHandoffFragment, stripHandoffFromUrl, type HandoffResult } from '.
 import { buildOutlinePanel, cleanPastedText, outlineJumpRange, renderRescueBadge } from './wire-ready';
 import { BRAND_SOURCE_ATTR, brandSourceMedia, getThemeController } from '../lib/theme';
 import { createThemeToggle } from './theme-toggle';
+import { applyEditTo, isShownWithin } from './dom-edit';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -276,20 +277,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   formatBar.className = 'rp-format-bar';
   formatBar.setAttribute('role', 'toolbar');
   formatBar.setAttribute('aria-label', '서식');
-  const applyEdit = (ed: FormatEdit) => {
-    textarea.focus();
-    textarea.setSelectionRange(ed.start, ed.end);
-    // 실행 취소 스택 보존: insertText는 Ctrl/Cmd+Z 1회로 되돌아간다. 미지원 환경만 setRangeText + input 이벤트.
-    const ok = typeof document.execCommand === 'function' && document.execCommand('insertText', false, ed.insert);
-    // 0042 LOW-545-2: execCommand가 성공했으면 다시 쓰지 않는다(maxlength·IME 조합 중 검증 불일치 시 중복 삽입 방지).
-    if (!ok) {
-      textarea.setRangeText(ed.insert, ed.start, ed.end, 'end');
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    } else if (textarea.value.slice(ed.start, ed.start + ed.insert.length) !== ed.insert) {
-      console.warn('[repaginate] format insert mismatch; left as the browser applied it');
-    }
-    textarea.setSelectionRange(ed.selStart, ed.selEnd);
-  };
+  // 0047 LOW-549-2: 동작은 dom-edit.ts(행동 테스트 대상)로 이동, 내용 불변.
+  const applyEdit = (ed: FormatEdit) => applyEditTo(textarea, document, ed);
   const runFormat = (kind: FormatKind) => {
     if (textarea.disabled) return;
     applyEdit(formatEdit(kind, textarea.value, textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0));
@@ -362,15 +351,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   // 0040 LOW-540-2: 포커스가 도움말 밖(body 등)으로 빠져도 잡히도록 document 단계에서 받고,
   // 숨김·비활성 요소는 순환 목록에서 뺀다.
   // 0041 LOW-543-3: CSS display:none / visibility:hidden 으로 숨긴 요소도 순환 목록에서 뺀다.
-  const helpShown = (el: HTMLElement) => {
-    for (let n: HTMLElement | null = el; n && n !== helpOverlay; n = n.parentElement) {
-      const cs = getComputedStyle(n);
-      if (cs.display === 'none') return false;
-      // 0042 LOW-546-1: collapse도 표 밖에서는 hidden과 같다.
-      if (n === el && (cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false;
-    }
-    return true;
-  };
+  const helpShown = (el: HTMLElement) => isShownWithin(el, helpOverlay, (n) => getComputedStyle(n));
   const helpFocusables = () =>
     Array.from(helpBox.querySelectorAll<HTMLElement>('button, [href], [tabindex]:not([tabindex="-1"])')).filter(
       (el) => !el.closest('[hidden]') && !(el as HTMLButtonElement).disabled && helpShown(el),

@@ -91,8 +91,10 @@ describe('0041 LOW-543-1 도움말 Tab 리스너 해제', () => {
 
 describe('0041 LOW-543-3 CSS로 숨긴 요소 제외', () => {
   it('display:none·visibility:hidden 검사가 순환 목록 필터에 있다', () => {
-    expect(app).toMatch(/cs\.display === 'none'/);
-    expect(app).toMatch(/cs\.visibility === 'hidden'/);
+    // 0047: helpShown 본체는 src/ui/dom-edit.ts(isShownWithin)로 이동
+    const dom = readFileSync('src/ui/dom-edit.ts', 'utf8');
+    expect(dom).toMatch(/cs\.display === 'none'/);
+    expect(dom).toMatch(/cs\.visibility === 'hidden'/);
     expect(app).toMatch(/\.disabled && helpShown\(el\)/);
   });
 });

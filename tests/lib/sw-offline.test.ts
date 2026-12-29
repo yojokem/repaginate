@@ -44,7 +44,11 @@ function setup(site: Record<string, string>) {
     open: async (n: string) => cacheOf(n),
     keys: async () => [...store.keys()],
     delete: async (n: string) => store.delete(n),
-    match: async (r: any, o: { cacheName: string }) => store.get(o.cacheName)?.get(key(r)),
+    match: async (r: any, o?: { cacheName?: string }) => {
+      if (o?.cacheName) return store.get(o.cacheName)?.get(key(r));
+      for (const m of store.values()) { const hit = m.get(key(r)); if (hit) return hit; }
+      return undefined;
+    },
   };
   vm.runInNewContext(SRC, { self, caches, fetch: fakeFetch, URL, Response: { error: () => ({ type: 'error' }) }, Promise, Set });
   const run = async (type: string, extra: any = {}) => {
@@ -142,6 +146,25 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     await env.run('install');
     env.setOnline(false);
     expect((await env.nav('/'))._b).toBe(html('a1'));
+  });
+
+  it('0047 LOW-549-1: 다른 이름의 옛 캐시에 셸이 있으면 끊긴 갱신 설치는 실패 → 옛 캐시·옛 셸 유지', async () => {
+    const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
+    env.failOn('/assets/index-b2.js');
+    await expect(env.run('install')).rejects.toThrow(/install interrupted/);
+    expect(env.store.get('rp-sw-v2')?.get('/')).toBeUndefined();
+    expect(env.store.get('rp-sw-v0-old')?.get('/')?._b).toBe(html('a1'));
+  });
+
+  it('0047 LOW-549-1: 다른 캐시에 셸이 없으면(첫 설치) 끊겨도 기존처럼 저장', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.store.set('unrelated', new Map<string, any>([['/x', mkRes('x')]]));
+    env.failOn('/assets/index-a1.js');
+    await env.run('install');
+    expect(env.store.get('rp-sw-v2')?.get('/')?._b).toBe(html('a1'));
   });
 
   it('LOW-520-1: 셸 put은 자산 put 뒤', async () => {

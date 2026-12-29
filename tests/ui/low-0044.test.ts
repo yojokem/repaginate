@@ -82,18 +82,27 @@ describe('LOW-557-2 탭 간 동기화(storage 이벤트)', () => {
   });
 });
 
-// 0046 LOW-563-1: 가드와 자기 테스트가 같은 정규식을 공유 / LOW-563-2: 대소문자 무관(i), `not` 쿼리 제외
-const DARK_MEDIA_SRC = String.raw`@media(?![^{;]*\bnot\b)[^{;]*\(\s*prefers-color-scheme\s*:\s*dark\s*\)[^{;]*\{`;
-const darkMediaRe = () => new RegExp(DARK_MEDIA_SRC, 'gi');
+// 0046 LOW-563-1: 가드와 자기 테스트가 같은 검출기를 공유 / LOW-563-2: 대소문자 무관
+// 0047 LOW-565-1: `not`은 각 쿼리 맨 앞에서만 본다(룩어헤드가 프리루드 전체를 훑어 다크 쿼리까지 빼던 문제), 콤마 목록은 쿼리별 판정
+const MEDIA_PRELUDE_SRC = String.raw`@media\b([^{;]*)\{`;
+const DARK_FEATURE = /\(\s*prefers-color-scheme\s*:\s*dark\s*\)/i;
+function darkMediaStarts(css: string): { index: number; length: number }[] {
+  const out: { index: number; length: number }[] = [];
+  for (const m of css.matchAll(new RegExp(MEDIA_PRELUDE_SRC, 'gi'))) {
+    const queries = m[1].split(',').map((q) => q.trim());
+    if (queries.some((q) => !/^not\b/i.test(q) && DARK_FEATURE.test(q))) out.push({ index: m.index!, length: m[0].length });
+  }
+  return out;
+}
 
 describe('LOW-557-3 다크 미디어 블록은 :root 토큰 전용', () => {
   it('styles.css의 @media (prefers-color-scheme: dark) 안에는 :root 하나, --토큰 정의만', () => {
     const css = readFileSync('src/ui/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     // 0045 LOW-560-2: `@media screen and (prefers-color-scheme: dark)` 같은 변형도 잡는다
-    const starts = [...css.matchAll(darkMediaRe())];
+    const starts = darkMediaStarts(css);
     expect(starts.length).toBeGreaterThan(0);
     for (const m of starts) {
-      let i = m.index! + m[0].length, depth = 1;
+      let i = m.index + m.length, depth = 1;
       const from = i;
       while (depth > 0 && i < css.length) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; i++; }
       const body = css.slice(from, i - 1).trim();
@@ -168,25 +177,42 @@ describe('LOW-560-1 정적 페이지에도 meta theme-color 2개(theme-init.js�
 });
 
 describe('LOW-560-2 다크 미디어 검출 정규식이 변형도 잡는다', () => {
-  const re = darkMediaRe();
   it('정확형 · screen and · 공백 변형 모두 1건씩', () => {
     for (const s of ['@media (prefers-color-scheme: dark) {', '@media screen and (prefers-color-scheme: dark) {', '@media(prefers-color-scheme:dark){', '@media ( prefers-color-scheme : dark ) and (min-width: 1px) {'])
-      expect([...s.matchAll(re)], s).toHaveLength(1);
-    expect([...'@media (prefers-color-scheme: light) {'.matchAll(re)]).toHaveLength(0);
+      expect(darkMediaStarts(s), s).toHaveLength(1);
+    expect(darkMediaStarts('@media (prefers-color-scheme: light) {')).toHaveLength(0);
   });
 });
 
 // 0046: LOW-563-1·563-2 (563-Muse)
 describe('LOW-563 다크 미디어 정규식 공유 상수 · 대소문자 · not 제외', () => {
   it('대문자 변형도 1건, not 쿼리는 0건', () => {
-    expect([...'@MEDIA (PREFERS-COLOR-SCHEME: DARK) {'.matchAll(darkMediaRe())]).toHaveLength(1);
-    expect([...'@media not (prefers-color-scheme: dark) {'.matchAll(darkMediaRe())]).toHaveLength(0);
-    expect([...'@media not screen and (prefers-color-scheme: dark) {'.matchAll(darkMediaRe())]).toHaveLength(0);
+    expect(darkMediaStarts('@MEDIA (PREFERS-COLOR-SCHEME: DARK) {')).toHaveLength(1);
+    expect(darkMediaStarts('@media not (prefers-color-scheme: dark) {')).toHaveLength(0);
+    expect(darkMediaStarts('@media not screen and (prefers-color-scheme: dark) {')).toHaveLength(0);
   });
-  it('가드 블록이 공유 상수만 쓴다(리터럴 복제 없음)', () => {
+  it('가드 블록이 공유 검출기만 쓴다(리터럴 복제 없음)', () => {
     const src = readFileSync('tests/ui/low-0044.test.ts', 'utf8');
-    const literal = '/@media' + '[^{;]';
-    expect(src.includes(literal)).toBe(false);
-    expect(src.split('matchAll(darkMediaRe())').length - 1).toBeGreaterThanOrEqual(2);
+    // 0047 LOW-565-2: 정규식 리터럴뿐 아니라 new RegExp('…') 문자열 형태도 센다. 정의 1곳만 허용.
+    const at = '@' + 'media';
+    const forms = [at + '[^{;]', at + '(?!', at + '\\b'];
+    const hits = forms.reduce((n, f) => n + (src.split(f).length - 1), 0);
+    expect(hits).toBe(1);
+    expect(src.split('darkMediaStarts(css)').length - 1).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// 0047: LOW-565-1·565-2 (565-Muse)
+describe('LOW-565 not은 쿼리 앞에서만 · 콤마 목록 쿼리별', () => {
+  it('뒤쪽 not·콤마 2번째 다크 쿼리는 다크로 잡고, 앞 not만 제외', () => {
+    expect(darkMediaStarts('@media (prefers-color-scheme: dark) and (not (min-width: 1px)) {')).toHaveLength(1);
+    expect(darkMediaStarts('@media not screen, (prefers-color-scheme: dark) {')).toHaveLength(1);
+    expect(darkMediaStarts('@media print, not (prefers-color-scheme: dark) {')).toHaveLength(0);
+    expect(darkMediaStarts('@media NOT all and (prefers-color-scheme: dark) {')).toHaveLength(0);
+  });
+  it('new RegExp 문자열 형태 복제도 검출된다(검사 자체 확인)', () => {
+    const at = '@' + 'media';
+    const fake = "new RegExp('" + at + "[^{;]*dark')";
+    expect(fake.split(at + '[^{;]').length - 1).toBe(1);
   });
 });

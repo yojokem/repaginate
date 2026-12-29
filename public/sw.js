@@ -52,7 +52,12 @@ async function cacheShell(c, res) {
   }
   // LOW-520-1: 셸은 자산 루프가 끝난 뒤, 네트워크 끊김이 없었을 때만 저장. 끊기면 옛 셸(옛 자산과 짝)이 남는다.
   // 0042 LOW-545-1: 이 캐시에 옛 셸이 없으면(첫 설치) 끊겨도 셸은 저장한다. 셸 없이 실패하는 것보다 낫다.
-  if (!broken || !(await c.match('/'))) await c.put('/', res);
+  // 0047 LOW-549-1: 옛 셸 판정은 이 캐시만이 아니라 전 캐시(caches.match)로 본다. VERSION을 올린 갱신 설치에서
+  // 끊기면 새 캐시엔 셸이 없지만 옛 캐시엔 있다 → 설치를 실패시켜 옛 워커·옛 캐시를 그대로 둔다(activate가 지우지 않게).
+  if (!broken) { await c.put('/', res); return; }
+  if (await c.match('/')) return;
+  if (await caches.match('/')) throw new Error('rp-sw: update install interrupted; keeping previous worker');
+  await c.put('/', res);
 }
 
 self.addEventListener('install', (event) => {

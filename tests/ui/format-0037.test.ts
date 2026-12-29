@@ -91,9 +91,11 @@ describe('0037 단축키·도움말 (531 A-3·A-4·P-4)', () => {
   });
   it('undo 보존: execCommand insertText 우선, 값 통째 교체 0 (531 A-2)', () => {
     const src = readFileSync('src/ui/app.ts', 'utf8');
-    const block = src.slice(src.indexOf('const applyEdit'), src.indexOf('const runFormat'));
+    // 0047: applyEdit 본체는 src/ui/dom-edit.ts로 이동(행동 테스트는 low-0042)
+    const block = readFileSync('src/ui/dom-edit.ts', 'utf8');
     expect(block).toContain("execCommand('insertText'");
-    expect(block).not.toMatch(/textarea\.value\s*=/);
+    expect(block).not.toMatch(/\.value\s*=[^=]/);
+    expect(src).toContain('applyEditTo(textarea, document, ed)');
     expect(src).toMatch(/btn\.setAttribute\('aria-label', meta\.aria\)/);
     expect(src).toMatch(/closeHelp\(\)\) toast\.hidden = true/);
   });
