@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../../src/server/sync/phase1';
-import { ORPHAN_TTL_MS, RATE, SID_RE, checkOrigin, createSyncHandler, isSweepableOrphan, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
+import { GLOBAL, ORPHAN_TTL_MS, RATE, overGlobal, type SyncDeps, type SyncWarn, SID_RE, checkOrigin, createSyncHandler, isSweepableOrphan, newSid, parseIfMatch, type BlobStore, type SyncStore } from '../../src/server/sync/http';
 
 const ORIGIN = 'https://repaginate.app';
 const ID = 'abcdEFGH12345678';
@@ -36,10 +36,10 @@ function memBlobs(): BlobStore & { m: Map<string, Uint8Array> } {
   return { m, async put(k, b) { m.set(k, b); }, async get(k) { return m.get(k) ?? null; }, async delete(k) { m.delete(k); } };
 }
 
-function setup() {
+function setup(extra: Partial<SyncDeps> = {}) {
   const store = memStore(), blobs = memBlobs(), sent: string[] = [], orphans: string[] = [];
   let t = 1_000_000;
-  const h = createSyncHandler({ store, blobs, mailer: { async sendMagicLink(_e, tok) { sent.push(tok); } }, secret: 'x'.repeat(32), origin: ORIGIN, now: () => t, onOrphan: (k) => orphans.push(k) });
+  const h = createSyncHandler({ store, blobs, mailer: { async sendMagicLink(_e, tok) { sent.push(tok); } }, secret: 'x'.repeat(32), origin: ORIGIN, now: () => t, onOrphan: (k) => orphans.push(k), warn: () => {}, ...extra });
   const call = (method: string, path: string, o: { body?: BodyInit; headers?: Record<string, string>; duplex?: boolean } = {}) =>
     h(new Request(`${ORIGIN}${path}`, { method, body: o.body, headers: { Origin: ORIGIN, ...(o.headers ?? {}) }, ...(o.duplex ? { duplex: 'half' } : {}) } as RequestInit));
   const jsonPost = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -188,6 +188,39 @@ describe('phase1 http (0012)', () => {
     expect(s.blobs.m.size).toBe(before + 1); // 판정 불가 시 지우지 않음
     expect(s.orphans).toHaveLength(1);
     s.store.putDocMeta = origMeta; s.store.getDocMeta = origGet;
+  });
+  it('LOW-464-1: recorded-after-error branch emits one warn line (userId·key·at only)', async () => {
+    const warns: SyncWarn[] = [];
+    const s = setup({ warn: (w) => warns.push(w) });
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    const origMeta = s.store.putDocMeta.bind(s.store);
+    s.store.putDocMeta = async (...a) => { await origMeta(...a); throw new Error('d1 response lost'); };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([7]), headers: C })).status).toBe(201);
+    expect(warns).toHaveLength(1);
+    expect(Object.keys(warns[0]).sort()).toEqual(['at', 'event', 'key', 'userId']);
+    expect(warns[0].event).toBe('meta_put_recorded_after_error');
+    expect(s.blobs.m.has(warns[0].key)).toBe(true);
+  });
+  it('LOW-358-4: global kill switch → PUT 429 global_quota, GET/DELETE still work; usage error fails closed', async () => {
+    expect(overGlobal({ storedBytes: GLOBAL.storedBytes - 1, monthClassA: 0 }, 1)).toBe(false);
+    expect(overGlobal({ storedBytes: GLOBAL.storedBytes, monthClassA: 0 }, 1)).toBe(true);
+    expect(overGlobal({ storedBytes: 0, monthClassA: GLOBAL.monthClassA }, 1)).toBe(true);
+    let totals = { storedBytes: 0, monthClassA: 0 }, fail = false;
+    const warns: SyncWarn[] = [];
+    const s = setup({ usage: { async totals() { if (fail) throw new Error('analytics down'); return totals; } }, warn: (w) => warns.push(w) });
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([1]), headers: C })).status).toBe(201);
+    totals = { storedBytes: 0, monthClassA: GLOBAL.monthClassA };
+    const r = await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([2]), headers: { ...C, 'If-Match': '"1"' } });
+    expect(r.status).toBe(429);
+    expect(r.headers.get('Retry-After')).toBe('3600');
+    expect(await r.json()).toEqual({ error: 'global_quota' });
+    expect(s.blobs.m.size).toBe(1); // 차단 시 blob 쓰기 0
+    expect(warns.map((w) => w.event)).toEqual(['global_quota']);
+    expect((await s.call('GET', `/api/docs/${ID}`, { headers: C })).status).toBe(200);
+    totals = { storedBytes: 0, monthClassA: 0 }; fail = true;
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([3]), headers: { ...C, 'If-Match': '"1"' } })).status).toBe(429);
+    expect((await s.call('DELETE', `/api/docs/${ID}`, { headers: C })).status).toBe(204);
   });
   it('0023: isSweepableOrphan: live key never, young never, bad shape never', () => {
     const k = 'u1/abcdEFGH12345678/2-AAAAAAAAAAAAAAAA';

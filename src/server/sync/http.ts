@@ -43,6 +43,21 @@ export interface SyncDeps {
   random?: (n: number) => Uint8Array;
   /** 0023: 정리 실패로 남은 blob 키 보고(로그·큐용, 선택). 본문·이메일은 넘기지 않는다. */
   onOrphan?: (key: string) => void;
+  /** LOW-358-4 (311 P-3): 전역 사용량 포트. 어댑터는 반드시 연결(R2 총량·월 Class A). 미연결이면 전역 판정 생략(테스트·로컬). */
+  usage?: UsagePort;
+  /** LOW-464-1·463 §5-2: 구조화 경고 1줄(userId·키·시각만, 본문·이메일 제외, 보존 7일). 기본 console.warn. */
+  warn?: (w: SyncWarn) => void;
+}
+
+export interface UsagePort { totals(now: number): Promise<{ storedBytes: number; monthClassA: number }> }
+export type SyncWarn = { event: 'meta_put_recorded_after_error' | 'global_quota'; userId: string; key: string; at: number };
+
+/** LOW-358-4 (311 P-3): 고정비 $0 방어 전역 킬스위치. 수치는 CF 무료 한도(R2 10 GB·Class A 100만/월) 공식 재확인 전 잠정. */
+export const GLOBAL = { storedBytes: 8_000_000_000, monthClassA: 800_000 } as const;
+
+/** true = 신규 업로드 차단(429). 기존 내려받기·삭제는 막지 않는다. */
+export function overGlobal(t: { storedBytes: number; monthClassA: number }, incoming: number, g: { storedBytes: number; monthClassA: number } = GLOBAL): boolean {
+  return t.storedBytes + incoming > g.storedBytes || t.monthClassA >= g.monthClassA;
 }
 
 /** 0023: orphan nonce blob 보존 기한. 이보다 오래됐고 메타가 가리키지 않는 키만 정리 대상. */
@@ -137,6 +152,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
   const now = d.now ?? Date.now;
   const random = d.random ?? csprng;
   const H = (v: string) => hmacHex(d.secret, v);
+  const warn = d.warn ?? ((w: SyncWarn) => console.warn(JSON.stringify(w)));
   /** 0023: blob 정리는 최선 노력. 실패해도 이미 확정된 응답을 바꾸지 않고 키만 보고(GET은 메타 키만 읽으므로 잔존 blob은 무시됨). */
   async function dropBlob(key: string): Promise<void> {
     try { await d.blobs.delete(key); } catch { d.onOrphan?.(key); }
@@ -213,6 +229,15 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         if (declared > LIMITS.maxDocBytes) return err(413, 'too_large'); // 수신 전 조기 거절
         const body = await readCapped(req, LIMITS.maxDocBytes); // LOW-358-2: 상한 스트림 읽기
         if (body === null) return err(413, 'too_large');
+        if (d.usage) {
+          // LOW-358-4: 전역 상한 도달 시 PUT만 429. 사용량 조회 실패는 차단(fail-closed, 비용 방어 우선).
+          let blocked: boolean;
+          try { blocked = overGlobal(await d.usage.totals(now()), body.byteLength); } catch { blocked = true; }
+          if (blocked) {
+            warn({ event: 'global_quota', userId: uid, key: r.params.id, at: now() });
+            return json(429, { error: 'global_quota' }, { 'Retry-After': '3600' });
+          }
+        }
         const m = await d.store.getDocMeta(uid, r.params.id);
         const v = judgePut({ bytes: body.byteLength, docCount: await d.store.countDocs(uid), exists: !!m, currentVer: m?.ver ?? null, ifMatch: im });
         if (v.status === 413) return err(413, 'too_large');
@@ -231,6 +256,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
           try { cur = await d.store.getDocMeta(uid, r.params.id); }
           catch { d.onOrphan?.(k); throw e; } // 판정 불가: k 보존, sweep(liveKey 제외)에 맡김
           if (cur?.blobKey !== k) { await dropBlob(k); throw e; } // 미기록 확정: 자기 blob 회수 후 전파
+          warn({ event: 'meta_put_recorded_after_error', userId: uid, key: k, at: now() }); // LOW-464-1: 응답 유실 빈도 관측
           won = true; // 기록 확정: k 보존, 이하 정상 경로(이전 blob 정리 후 200/201)
         }
         if (!won) {
