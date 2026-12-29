@@ -85,7 +85,8 @@ describe('LOW-557-2 탭 간 동기화(storage 이벤트)', () => {
 describe('LOW-557-3 다크 미디어 블록은 :root 토큰 전용', () => {
   it('styles.css의 @media (prefers-color-scheme: dark) 안에는 :root 하나, --토큰 정의만', () => {
     const css = readFileSync('src/ui/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const starts = [...css.matchAll(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{/g)];
+    // 0045 LOW-560-2: `@media screen and (prefers-color-scheme: dark)` 같은 변형도 잡는다
+    const starts = [...css.matchAll(/@media[^{;]*\(\s*prefers-color-scheme\s*:\s*dark\s*\)[^{;]*\{/g)];
     expect(starts.length).toBeGreaterThan(0);
     for (const m of starts) {
       let i = m.index! + m[0].length, depth = 1;
@@ -144,5 +145,29 @@ describe('LOW-558-2 /theme-init.js 선캐시 + 오프라인 응답', () => {
     online = false;
     const r = await run('fetch', { request: { method: 'GET', url: ORIGIN + '/theme-init.js', mode: 'no-cors' } });
     expect(r?._b).toBe('init');
+  });
+});
+
+// 0045: LOW-560-1 (560-Muse)
+describe('LOW-560-1 정적 페이지에도 meta theme-color 2개(theme-init.js보다 앞)', () => {
+  for (const f of ['privacy', 'terms', 'licenses']) {
+    it(`${f}.html: 라이트/다크 meta = index.html 값, 스크립트보다 앞`, () => {
+      const html = readFileSync(`public/${f}.html`, 'utf8');
+      const index = readFileSync('index.html', 'utf8');
+      const tags = (h: string) => [...h.matchAll(/<meta name="theme-color" content="(#[0-9A-Fa-f]{6})" media="\(prefers-color-scheme: (light|dark)\)" \/>/g)].map((m) => [m[2], m[1]]);
+      expect(tags(html)).toEqual([['light', THEME_COLOR.light], ['dark', THEME_COLOR.dark]]);
+      expect(tags(html)).toEqual(tags(index));
+      const last = html.lastIndexOf('name="theme-color"');
+      expect(last).toBeLessThan(html.indexOf('<script src="/theme-init.js"></script>'));
+    });
+  }
+});
+
+describe('LOW-560-2 다크 미디어 검출 정규식이 변형도 잡는다', () => {
+  const re = /@media[^{;]*\(\s*prefers-color-scheme\s*:\s*dark\s*\)[^{;]*\{/g;
+  it('정확형 · screen and · 공백 변형 모두 1건씩', () => {
+    for (const s of ['@media (prefers-color-scheme: dark) {', '@media screen and (prefers-color-scheme: dark) {', '@media(prefers-color-scheme:dark){', '@media ( prefers-color-scheme : dark ) and (min-width: 1px) {'])
+      expect([...s.matchAll(re)], s).toHaveLength(1);
+    expect([...'@media (prefers-color-scheme: light) {'.matchAll(re)]).toHaveLength(0);
   });
 });
