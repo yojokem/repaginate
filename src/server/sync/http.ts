@@ -50,7 +50,10 @@ export interface SyncDeps {
 }
 
 export interface UsagePort { totals(now: number): Promise<{ storedBytes: number; monthClassA: number }> }
-export type SyncWarn = { event: 'meta_put_recorded_after_error' | 'global_quota'; userId: string; key: string; at: number };
+/** LOW-468-2: 이벤트별 키 의미를 필드명으로 분리(global_quota = 문서 id, recorded_after_error = blob 키). */
+export type SyncWarn =
+  | { event: 'global_quota'; userId: string; docId: string; at: number }
+  | { event: 'meta_put_recorded_after_error'; userId: string; blobKey: string; at: number };
 
 /** LOW-358-4 (311 P-3): 고정비 $0 방어 전역 킬스위치. 수치는 CF 무료 한도(R2 10 GB·Class A 100만/월) 공식 재확인 전 잠정. */
 export const GLOBAL = { storedBytes: 8_000_000_000, monthClassA: 800_000 } as const;
@@ -152,7 +155,9 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
   const now = d.now ?? Date.now;
   const random = d.random ?? csprng;
   const H = (v: string) => hmacHex(d.secret, v);
-  const warn = d.warn ?? ((w: SyncWarn) => console.warn(JSON.stringify(w)));
+  const sink = d.warn ?? ((w: SyncWarn) => console.warn(JSON.stringify(w)));
+  /** LOW-468-3: 관측 경로는 응답을 바꾸지 않는다. 주입한 warn이 던져도 삼킨다. */
+  const warn = (w: SyncWarn): void => { try { sink(w); } catch { /* 관측 실패 무시 */ } };
   /** 0023: blob 정리는 최선 노력. 실패해도 이미 확정된 응답을 바꾸지 않고 키만 보고(GET은 메타 키만 읽으므로 잔존 blob은 무시됨). */
   async function dropBlob(key: string): Promise<void> {
     try { await d.blobs.delete(key); } catch { d.onOrphan?.(key); }
@@ -234,7 +239,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
           let blocked: boolean;
           try { blocked = overGlobal(await d.usage.totals(now()), body.byteLength); } catch { blocked = true; }
           if (blocked) {
-            warn({ event: 'global_quota', userId: uid, key: r.params.id, at: now() });
+            warn({ event: 'global_quota', userId: uid, docId: r.params.id, at: now() });
             return json(429, { error: 'global_quota' }, { 'Retry-After': '3600' });
           }
         }
@@ -256,7 +261,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
           try { cur = await d.store.getDocMeta(uid, r.params.id); }
           catch { d.onOrphan?.(k); throw e; } // 판정 불가: k 보존, sweep(liveKey 제외)에 맡김
           if (cur?.blobKey !== k) { await dropBlob(k); throw e; } // 미기록 확정: 자기 blob 회수 후 전파
-          warn({ event: 'meta_put_recorded_after_error', userId: uid, key: k, at: now() }); // LOW-464-1: 응답 유실 빈도 관측
+          warn({ event: 'meta_put_recorded_after_error', userId: uid, blobKey: k, at: now() }); // LOW-464-1: 응답 유실 빈도 관측
           won = true; // 기록 확정: k 보존, 이하 정상 경로(이전 blob 정리 후 200/201)
         }
         if (!won) {

@@ -197,9 +197,23 @@ describe('phase1 http (0012)', () => {
     s.store.putDocMeta = async (...a) => { await origMeta(...a); throw new Error('d1 response lost'); };
     expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([7]), headers: C })).status).toBe(201);
     expect(warns).toHaveLength(1);
-    expect(Object.keys(warns[0]).sort()).toEqual(['at', 'event', 'key', 'userId']);
-    expect(warns[0].event).toBe('meta_put_recorded_after_error');
-    expect(s.blobs.m.has(warns[0].key)).toBe(true);
+    expect(Object.keys(warns[0]).sort()).toEqual(['at', 'blobKey', 'event', 'userId']);
+    const w0 = warns[0];
+    expect(w0.event).toBe('meta_put_recorded_after_error');
+    expect(w0.event === 'meta_put_recorded_after_error' && s.blobs.m.has(w0.blobKey)).toBe(true);
+  });
+  it('LOW-468-3: a throwing warn sink never changes the response (201 on recorded-after-error, 429 on global_quota)', async () => {
+    let totals = { storedBytes: 0, monthClassA: 0 };
+    const s = setup({ usage: { async totals() { return totals; } }, warn: () => { throw new Error('log sink down'); } });
+    const C = { Cookie: `rp_sid=${await s.login()}` };
+    const origMeta = s.store.putDocMeta.bind(s.store);
+    s.store.putDocMeta = async (...a) => { await origMeta(...a); throw new Error('d1 response lost'); };
+    expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([7]), headers: C })).status).toBe(201);
+    s.store.putDocMeta = origMeta;
+    totals = { storedBytes: 0, monthClassA: GLOBAL.monthClassA };
+    const r = await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([8]), headers: { ...C, 'If-Match': '"1"' } });
+    expect(r.status).toBe(429);
+    expect(await r.json()).toEqual({ error: 'global_quota' });
   });
   it('LOW-358-4: global kill switch → PUT 429 global_quota, GET/DELETE still work; usage error fails closed', async () => {
     expect(overGlobal({ storedBytes: GLOBAL.storedBytes - 1, monthClassA: 0 }, 1)).toBe(false);
@@ -217,6 +231,7 @@ describe('phase1 http (0012)', () => {
     expect(await r.json()).toEqual({ error: 'global_quota' });
     expect(s.blobs.m.size).toBe(1); // 차단 시 blob 쓰기 0
     expect(warns.map((w) => w.event)).toEqual(['global_quota']);
+    expect(warns[0]).toMatchObject({ event: 'global_quota', docId: ID });
     expect((await s.call('GET', `/api/docs/${ID}`, { headers: C })).status).toBe(200);
     totals = { storedBytes: 0, monthClassA: 0 }; fail = true;
     expect((await s.call('PUT', `/api/docs/${ID}`, { body: new Uint8Array([3]), headers: { ...C, 'If-Match': '"1"' } })).status).toBe(429);
