@@ -25,6 +25,14 @@ const lightRoot = new Map(
   [...css.slice(0, css.indexOf('@media (prefers-color-scheme: dark)')).matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
 );
 const darkRoot = darkRootDefs(css);
+/** 0043 LOW-546-2: 수동 테마 :root[data-theme="light|dark"] { } 블록도 같은 방식으로 모은다. */
+function manualRootDefs(src: string, theme: 'light' | 'dark'): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of src.matchAll(new RegExp(`:root\\[data-theme="${theme}"\\]\\s*\\{([^}]*)\\}`, 'g'))) {
+    for (const d of m[1].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) out.set(d[1], d[2].trim());
+  }
+  return out;
+}
 /** 색값 판정: hex·rgb/hsl·oklch/oklab/lab/lch/hwb·color()/color-mix()·이름 색. var()·숫자·길이는 제외. */
 const isColorValue = (v: string) =>
   /^#|^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i.test(v) || (/^[a-z]+$/i.test(v) && !/^(inherit|initial|unset|revert|none|auto|normal)$/i.test(v));
@@ -49,6 +57,26 @@ describe('0041 LOW-543-2 다크 :root 한정 수집 · 색값 판정 확장', ()
     for (const [k, v] of lightRoot) {
       if (isColorValue(v) && toolbar.includes(`var(${k})`)) expect(darkRoot.has(k), k).toBe(true);
     }
+  });
+});
+
+describe('0043 LOW-546-2·546-3 data-theme 블록 인식', () => {
+  const manualDark = manualRootDefs(css, 'dark');
+  const manualLight = manualRootDefs(css, 'light');
+  it('수동 블록을 찾는다(미디어 :root 수집과 섞이지 않음)', () => {
+    expect(manualDark.get('--paper')).toBe('#141412');
+    expect(manualLight.get('--paper')).toBe('#FAF8F3');
+    expect(darkRoot.get('--paper')).toBe('#141412');
+  });
+  it('LOW-546-3: 라이트 :root 색값 토큰은 수동 라이트·다크 블록에도 모두 재정의됨', () => {
+    for (const [k, v] of lightRoot) {
+      if (!isColorValue(v)) continue;
+      expect(manualLight.has(k), `light ${k}`).toBe(true);
+      expect(manualDark.has(k), `dark ${k}`).toBe(true);
+    }
+  });
+  it('선택자 가짜 일치 방지: data-theme 아닌 속성 :root는 수집 안 함', () => {
+    expect(manualRootDefs(':root[data-x="dark"] { --a: #000; }', 'dark').size).toBe(0);
   });
 });
 

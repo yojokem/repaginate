@@ -1,6 +1,8 @@
 import { normalizeSourceChannel, trackEvent, type SourceChannel } from '../lib/analytics';
 import { resolvePrefillTarget } from '../lib/prefill';
 import { ENABLE_PRO_UI, POLAR_PRO_CHECKOUT_URL } from './pro-modal';
+import { BRAND_SOURCE_ATTR, getThemeController } from '../lib/theme';
+import { createThemeToggle } from './theme-toggle';
 
 /** 235-클로드 C-1-1 · 237-피클 확정 에디토리얼 컬러 토큰 정본 */
 export const EDITORIAL_TOKENS = Object.freeze({
@@ -226,6 +228,7 @@ export function mountRepaginateLanding(
   const darkSource = document.createElement('source');
   darkSource.srcset = '/brand/Repaginate-lockup-C2-dark.svg';
   darkSource.media = '(prefers-color-scheme: dark)';
+  darkSource.setAttribute(BRAND_SOURCE_ATTR, ''); // 0043 554 조건 5: 랜딩도 저장 테마로 마크 교체
   const lightImg = document.createElement('img');
   lightImg.src = '/brand/Repaginate-lockup-C2-light.svg';
   lightImg.alt = 'Repaginate';
@@ -255,6 +258,10 @@ export function mountRepaginateLanding(
   supportNav.textContent = copy.navSupport;
 
   navLinks.append(openAppNav, pricingNav, roadmapNav, supportNav);
+  // 0043 554 조건 5: 랜딩 헤더에도 같은 토글(링크 묶음 오른쪽 끝)
+  const theme = getThemeController();
+  const themeToggle = createThemeToggle(theme);
+  navLinks.append(themeToggle.el);
   nav.append(logoLink, navLinks);
 
   // 2) 히어로 (#hero — 한 줄 가치 제안 · 설명 한 문단 · 무료 조판 CTA · 신뢰 한 줄)
@@ -425,7 +432,10 @@ export function mountRepaginateLanding(
 
   trackEvent('page_view', { src: srcParam });
 
+  theme.set(theme.mode(), false); // 0043: 방금 만든 브랜드 source에 현재 모드 반영
+
   return () => {
+    themeToggle.dispose();
     root.replaceChildren();
   };
 }

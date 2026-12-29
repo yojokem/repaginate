@@ -35,6 +35,49 @@
 }
 
 * { box-sizing: border-box; }
+
+/* 0043 554-Muse: 수동 테마. 값은 위 :root / 다크 :root 토큰 쌍 그대로(신규 색상 0, 테스트로 일치 검사).
+   :root[data-theme] 특이성이 @media 안 :root보다 높아 OS 설정과 무관하게 이긴다. 시스템 모드는 속성 없음. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --paper: #FAF8F3;
+  --ink: #1A1916;
+  --muted: #5C574F;
+  --accent: #7A2E2E;
+  --on-accent: #FAF8F3;
+  --rule: #E4DFD4;
+  --rp-scrim: rgb(20 20 18 / 0.45);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #141412;
+  --ink: #FAF8F3;
+  --muted: #A8A196;
+  --accent: #C46A5A;
+  --on-accent: #141412;
+  --rule: #34322D;
+  --rp-scrim: rgb(0 0 0 / 0.6);
+}
+
+/* 0043 테마 토글: 헤더 우측 단일 버튼 · 40×40 (550 M-1) · 포커스 링은 전역 :focus-visible */
+.rp-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.rp-theme-toggle svg { width: 20px; height: 20px; display: block; }
+.rp-toolbar .rp-theme-toggle { padding: 0; }
 html, body {
   margin: 0;
   min-height: 100%;

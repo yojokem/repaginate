@@ -16,7 +16,7 @@ describe('0042 LOW-545-2·545-3·546-1', () => {
     expect(help).toContain('background: var(--rp-scrim);');
     expect(help).not.toContain('--rp-text');
     const defs = [...css.matchAll(/--rp-scrim:\s*rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/g)];
-    expect(defs).toHaveLength(2);
+    expect(defs).toHaveLength(4); // 0043: 미디어 라이트·다크 2 + 수동 data-theme 라이트·다크 2
     for (const d of defs) {
       expect(Math.max(+d[1], +d[2], +d[3])).toBeLessThanOrEqual(40);
       expect(+d[4]).toBeGreaterThan(0.3);

@@ -23,6 +23,8 @@ import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
 import { trackEvent, toByteBucket } from '../lib/analytics';
 import { parseHandoffFragment, stripHandoffFromUrl, type HandoffResult } from '../lib/handoff';
 import { buildOutlinePanel, cleanPastedText, outlineJumpRange, renderRescueBadge } from './wire-ready';
+import { BRAND_SOURCE_ATTR, getThemeController } from '../lib/theme';
+import { createThemeToggle } from './theme-toggle';
 
 const ENCODER = new TextEncoder();
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
@@ -157,6 +159,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const brandDarkSrc = document.createElement('source');
   brandDarkSrc.srcset = '/brand/Repaginate-mark-C2-light.svg';
   brandDarkSrc.media = '(prefers-color-scheme: dark)';
+  brandDarkSrc.setAttribute(BRAND_SOURCE_ATTR, ''); // 0043: 수동 테마면 media를 all/not all로 교체
   const brandImg = document.createElement('img');
   brandImg.src = '/brand/Repaginate-mark-C2.svg';
   brandImg.alt = '';
@@ -239,7 +242,10 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   inAppExternalBtn.textContent = uiPolicy.pdfButtonLabel;
   inAppExternalBtn.hidden = uiPolicy.pdfToolbarMode !== 'inapp_external_open';
 
-  header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn);
+  // 0043 554-Muse Q1: 테마 토글은 헤더 맨 오른쪽(전역 설정 · 항상 보임). proBtn은 exportPdfBtn 앞에 끼므로 순서 불변.
+  const theme = getThemeController();
+  const themeToggle = createThemeToggle(theme);
+  header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn, themeToggle.el);
 
   // 3) 본문 워크스페이스 (네이티브 <textarea> + A4 미리보기 data-testid="preview-canvas")
   const main = document.createElement('main');
@@ -437,6 +443,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   shell.append(header, main, toast, footer);
   root.appendChild(shell);
+  theme.set(theme.mode(), false); // 0043: 방금 만든 브랜드 source에 현재 모드 반영
 
   /** 0032 LOW-510-1: 복구 버튼 없는 안내 토스트(저장 실패 등). */
   function showNotice(message: string): void {
@@ -683,6 +690,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     textarea.value = '';
     try {
       await wipeAllLocalData();
+      theme.set('system', false); // 0043: localStorage.clear()가 rp-theme도 지웠으니 화면도 시스템으로
       fileMeta = undefined;
       latestPdf = null;
       if (previewUrl) {
@@ -777,6 +785,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     if (badgeTimer) clearTimeout(badgeTimer);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     proModal.destroy();
+    themeToggle.dispose();
     controller.dispose();
     workerClient.reset();
   };
