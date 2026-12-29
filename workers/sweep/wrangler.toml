@@ -1,0 +1,23 @@
+# 0029 초안(503 §2 옵션 A). 운영자 v0.2 배포 시 database_id 교체. Pages(1/5 v0.1) 동결선 무관.
+name = "repaginate-sweep"
+main = "../../src/server/sync/sweep-worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+# UTC 03:00 (12:00 KST) 일 1회
+crons = ["0 3 * * *"]
+
+[vars]
+SWEEP_BATCH_LIMIT = "25"
+ORPHAN_TTL_HOURS = "24"
+
+[[d1_databases]]
+binding = "SYNC_DB"
+database_name = "repaginate-sync"
+database_id = "<REPLACE_BY_OPERATOR_ON_V02_DEPLOY>"
+migrations_dir = "../../migrations"
+
+[[r2_buckets]]
+binding = "SYNC_BLOBS"
+bucket_name = "repaginate-sync-blobs"
