@@ -40,6 +40,13 @@ export const MAX_FILE_BYTES = MAX_BYTES;
 
 export const INVALID_RPAGE_MESSAGE = '손상되었거나 지원하지 않는 .rpage 형식입니다.';
 export const FILE_TOO_LARGE_MESSAGE = '파일 크기는 2MB 이하만 지원합니다.';
+/** 0032 LOW-510-1: 저장 실패 전용 문구(복구 버튼 없음). 원문은 그대로라는 점을 함께 알린다. */
+export const SAVE_TOO_LARGE_MESSAGE = '.rpage는 2MB까지 저장할 수 있어요. 원문을 줄여 다시 저장해 주세요. 지금 원문은 그대로 있어요.';
+export const SAVE_FAILED_MESSAGE = '.rpage를 저장하지 못했어요. 지금 원문은 그대로 있어요.';
+
+export function saveFailMessage(err: unknown): string {
+  return err instanceof Error && err.message === FILE_TOO_LARGE_MESSAGE ? SAVE_TOO_LARGE_MESSAGE : SAVE_FAILED_MESSAGE;
+}
 
 /** UTF-8 바이트 길이 (TextEncoder, 서로게이트 쌍 포함 정확) */
 export function utf8Bytes(text: string): number {
@@ -61,9 +68,10 @@ interface ParsedRpage {
 }
 
 /** .rpage JSON 본문을 검증·해석한다. */
-export function parseRpage(json: string): ParsedRpage {
+export function parseRpage(json: string, opts: { skipSizeCheck?: boolean } = {}): ParsedRpage {
   // 0031: 문자열 경로(붙여넣기·테스트)도 파일 경로와 같은 2 MB 상한을 적용한다.
-  if (utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
+  // 0032 LOW-511-3: 파일 경로는 file.size로 이미 검사함. 깨진 바이트의 U+FFFD 치환으로 문자열이 커져도 크기 문구를 띄우지 않는다.
+  if (!opts.skipSizeCheck && utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripBom(json));
@@ -136,7 +144,7 @@ export async function importLocalFile(
   const text = await file.text();
   if (file.name.toLowerCase().endsWith('.rpage')) {
     // 0031: 유효한 layout은 버리지 않고 돌려준다(298 #4 P5 왕복 보존). 호출부 반영은 layout-prefs 브랜치 몫.
-    const { preset, markdown, layout } = parseRpage(text);
+    const { preset, markdown, layout } = parseRpage(text, { skipSizeCheck: true });
     return layout ? { preset, markdown, layout } : { preset, markdown };
   }
   return { markdown: stripBom(text) }; // .md / .txt 직통

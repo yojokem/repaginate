@@ -1,7 +1,7 @@
 import { ERROR_CATALOG, type ErrorCode } from '../lib/errors';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
-import { exportRpage, importLocalFile, type PresetId } from '../lib/rpage-io';
+import { exportRpage, importLocalFile, saveFailMessage, type PresetId } from '../lib/rpage-io';
 import { loadDraft, saveDraft, wipeAllLocalData } from '../lib/draft-store';
 import { buildTypstPreamble } from '../templates/presets';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
@@ -214,8 +214,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       exportRpage(preset, textarea.value);
     } catch (err) {
       // 0031: 2 MB 초과 직렬화는 내려받기 전에 막고 안내만 띄운다(원문 불변).
-      // 2 MB 초과는 곧 64 KB 초과이므로 INPUT_TOO_LARGE(앞 64 KB만 적용) 복구 동선을 쓴다.
-      showToast('INPUT_TOO_LARGE', err instanceof Error ? err.message : undefined);
+      // 0032 LOW-510-1: 저장 실패에는 64 KB 절단 버튼을 붙이지 않는다(원문 보존 맥락).
+      showNotice(saveFailMessage(err));
       return;
     }
     trackEvent('rpage_save', { preset, src: sourceChannel });
@@ -307,6 +307,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   shell.append(header, main, toast, footer);
   root.appendChild(shell);
 
+  /** 0032 LOW-510-1: 복구 버튼 없는 안내 토스트(저장 실패 등). */
+  function showNotice(message: string): void {
+    toast.replaceChildren();
+    const msg = document.createElement('span');
+    msg.textContent = message;
+    toast.append(msg);
+    toast.hidden = false;
+  }
+
   function showToast(code: ErrorCode, customMsg?: string): void {
     const spec = ERROR_CATALOG[code];
     toast.replaceChildren();
@@ -327,7 +336,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         try {
           exportRpage(preset, textarea.value);
         } catch (err) {
-          showToast('INPUT_TOO_LARGE', err instanceof Error ? err.message : undefined); // 0031
+          showNotice(saveFailMessage(err)); // 0032 LOW-510-1
         }
       }
     });

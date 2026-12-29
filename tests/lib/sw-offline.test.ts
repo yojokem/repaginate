@@ -1,0 +1,122 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+/** 0032 MED-511-1: sw.js를 가짜 SW 전역에서 실행해 첫 방문 자산 선캐시·셸 갱신·오프라인 재방문을 확인한다. */
+const SRC = readFileSync('public/sw.js', 'utf8');
+const ORIGIN = 'https://repaginate.app';
+
+function mkRes(body: string, ok = true) {
+  const make = (): any => ({ ok, type: 'basic', status: ok ? 200 : 500, _b: body, clone: () => make(), text: async () => body });
+  return make();
+}
+
+function setup(site: Record<string, string>) {
+  const store = new Map<string, Map<string, any>>();
+  let online = true;
+  const key = (r: any) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).pathname;
+  const cacheOf = (n: string) => {
+    if (!store.has(n)) store.set(n, new Map());
+    const m = store.get(n)!;
+    return {
+      put: async (r: any, res: any) => { m.set(key(r), res); },
+      match: async (r: any) => m.get(key(r)),
+      addAll: async (urls: string[]) => { for (const u of urls) m.set(u, await fakeFetch(u)); },
+    };
+  };
+  const fakeFetch = async (r: any) => {
+    if (!online) throw new TypeError('offline');
+    const p = key(r);
+    return p in site ? mkRes(site[p]) : mkRes('', false);
+  };
+  const handlers: Record<string, (e: any) => void> = {};
+  const self: any = {
+    location: { origin: ORIGIN },
+    addEventListener: (t: string, h: any) => { handlers[t] = h; },
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+  };
+  const caches = {
+    open: async (n: string) => cacheOf(n),
+    keys: async () => [...store.keys()],
+    delete: async (n: string) => store.delete(n),
+    match: async (r: any, o: { cacheName: string }) => store.get(o.cacheName)?.get(key(r)),
+  };
+  vm.runInNewContext(SRC, { self, caches, fetch: fakeFetch, URL, Response: { error: () => ({ type: 'error' }) }, Promise, Set });
+  const run = async (type: string, extra: any = {}) => {
+    const waits: Promise<unknown>[] = [];
+    let responded: Promise<any> | undefined;
+    handlers[type]({ ...extra, waitUntil: (p: Promise<unknown>) => waits.push(p), respondWith: (p: Promise<any>) => { responded = p; } });
+    const res = responded ? await responded : undefined;
+    for (let i = 0; i < waits.length; i++) await waits[i];
+    return res;
+  };
+  const nav = (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'navigate' } });
+  const get = (path: string) => run('fetch', { request: { method: 'GET', url: ORIGIN + path, mode: 'cors' } });
+  return { store, run, nav, get, setOnline: (v: boolean) => { online = v; } };
+}
+
+const html = (h: string) => `<!doctype html><link rel="stylesheet" href="/assets/index-${h}.css"><script type="module" src="/assets/index-${h}.js"></script>`;
+
+describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
+  it('install이 셸 HTML·CSS가 가리키는 /assets·/fonts를 선캐시 → 오프라인 재방문에 셸·자산 모두 응답', async () => {
+    const env = setup({
+      '/': html('a1'), '/assets/index-a1.js': 'js', '/assets/index-a1.css': '@font-face{src:url(/fonts/Pretendard.woff2)}',
+      '/fonts/Pretendard.woff2': 'font', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p',
+    });
+    await env.run('install');
+    await env.run('activate');
+    const c = [...env.store.values()][0];
+    expect([...c.keys()].sort()).toEqual(['/', '/assets/index-a1.css', '/assets/index-a1.js', '/fonts/Pretendard.woff2', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest']);
+    env.setOnline(false);
+    expect((await env.nav('/'))._b).toBe(html('a1'));
+    expect((await env.get('/assets/index-a1.js'))._b).toBe('js');
+    expect((await env.get('/fonts/Pretendard.woff2'))._b).toBe('font');
+  });
+
+  it('배포 후 "/" 탐색 성공 시 셸과 새 해시 자산을 갱신 → 옛 셸+새 자산 불일치 없음', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    site['/'] = html('b2'); site['/assets/index-b2.js'] = 'js2'; site['/assets/index-b2.css'] = '';
+    await env.nav('/');
+    env.setOnline(false);
+    expect((await env.nav('/'))._b).toBe(html('b2'));
+    expect((await env.get('/assets/index-b2.js'))._b).toBe('js2');
+  });
+
+  it('"/" 외 탐색은 셸을 덮지 않고, /api·외부 출처·POST는 손대지 않음', async () => {
+    const env = setup({ '/': html('a1'), '/assets/index-a1.js': 'js', '/assets/index-a1.css': '', '/pricing': 'P', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' });
+    await env.run('install');
+    await env.nav('/pricing');
+    env.setOnline(false);
+    expect((await env.nav('/'))._b).toBe(html('a1'));
+    expect(await env.run('fetch', { request: { method: 'GET', url: ORIGIN + '/api/x', mode: 'cors' } })).toBeUndefined();
+    expect(await env.run('fetch', { request: { method: 'GET', url: 'https://cdn.example/x.js', mode: 'cors' } })).toBeUndefined();
+    expect(await env.run('fetch', { request: { method: 'POST', url: ORIGIN + '/assets/a.js', mode: 'cors' } })).toBeUndefined();
+  });
+
+  it('/fonts는 캐시 응답 후 백그라운드 갱신(LOW-511-4)', async () => {
+    const site: Record<string, string> = { '/': '<link href="/fonts/F.woff2">', '/fonts/F.woff2': 'old', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    site['/fonts/F.woff2'] = 'new';
+    expect((await env.get('/fonts/F.woff2'))._b).toBe('old');
+    expect((await env.get('/fonts/F.woff2'))._b).toBe('new');
+  });
+
+  it('실제 dist 구조: index JS → 워커 → 청크·폰트까지 선캐시, .wasm.bin은 제외', async () => {
+    const site: Record<string, string> = {
+      '/': html('a1'), '/assets/index-a1.css': '', '/assets/index-a1.js': 'new Worker(new URL("/assets/typst.worker-W.js"))',
+      '/assets/typst.worker-W.js': 'import("./global-compiler-G.js");fetch("/assets/typst-compiler-0.7.0.wasm.bin");fetch("/fonts/RepaginateSansKR-Regular.ttf")',
+      '/assets/global-compiler-G.js': 'x', '/assets/typst-compiler-0.7.0.wasm.bin': 'BIG', '/fonts/RepaginateSansKR-Regular.ttf': 'f',
+      '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p',
+    };
+    const env = setup(site);
+    await env.run('install');
+    const keys = [...[...env.store.values()][0].keys()];
+    expect(keys).toEqual(expect.arrayContaining(['/assets/typst.worker-W.js', '/assets/global-compiler-G.js', '/fonts/RepaginateSansKR-Regular.ttf']));
+    expect(keys).not.toContain('/assets/typst-compiler-0.7.0.wasm.bin');
+  });
+});
+

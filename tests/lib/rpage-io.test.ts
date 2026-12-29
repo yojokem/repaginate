@@ -150,3 +150,27 @@ describe('rpage-io 0031 (497 ④ 스키마 v1 · 2 MB · 왕복)', () => {
     expect(() => parseRpage(json)).toThrow(INVALID_RPAGE_MESSAGE);
   });
 });
+
+describe('0032 errors 엣지 (LOW-510-1 · LOW-511-3)', () => {
+  it('저장 실패 문구: 2 MB 초과는 전용 문구, 그 밖은 일반 문구, 둘 다 원문 보존 명시', async () => {
+    const m = await import('../../src/lib/rpage-io');
+    expect(m.saveFailMessage(new Error(m.FILE_TOO_LARGE_MESSAGE))).toBe(m.SAVE_TOO_LARGE_MESSAGE);
+    expect(m.saveFailMessage(new Error('x'))).toBe(m.SAVE_FAILED_MESSAGE);
+    expect(m.saveFailMessage('x')).toBe(m.SAVE_FAILED_MESSAGE);
+    expect(m.SAVE_TOO_LARGE_MESSAGE).toContain('원문은 그대로');
+    expect(m.SAVE_TOO_LARGE_MESSAGE).not.toContain('64');
+  });
+
+  it('1.5 MB 깨진 바이트 .rpage → 크기 문구가 아니라 INVALID_RPAGE', async () => {
+    const m = await import('../../src/lib/rpage-io');
+    const bytes = new Uint8Array(1_500_000).fill(0xff);
+    const file = new File([bytes], 'broken.rpage');
+    expect(file.size).toBeLessThanOrEqual(2 * 1024 * 1024);
+    await expect(m.importLocalFile(file)).rejects.toThrow(m.INVALID_RPAGE_MESSAGE);
+  });
+
+  it('문자열 진입점의 2 MB 상한은 유지', async () => {
+    const m = await import('../../src/lib/rpage-io');
+    expect(() => m.parseRpage('a'.repeat(2 * 1024 * 1024 + 1))).toThrow(m.FILE_TOO_LARGE_MESSAGE);
+  });
+});

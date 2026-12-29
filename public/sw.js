@@ -1,14 +1,60 @@
-/* Repaginate service worker (0030 · 497 ④ PWA · 498 §3).
+/* Repaginate service worker (0030 · 497 ④ PWA · 498 §3 · 0032 MED-511-1).
  * 원문·PDF는 캐시하지 않는다(업로드 0 · Zero-PII). 같은 출처 GET 정적 자산만 다룬다.
- * - 탐색(navigation): 네트워크 우선, 실패 시 캐시된 "/" 셸.
- * - /assets/* · /fonts/*: 해시·immutable 자산 → 캐시 우선, 처음 받을 때 저장.
+ * - 탐색(navigation): 네트워크 우선, 실패 시 캐시된 "/" 셸. "/" 탐색이 성공하면 셸과 그 셸이 가리키는 자산을 갱신.
+ * - install: "/" 셸 HTML → CSS·JS(워커 포함)를 따라 같은 출처 /assets/* · /fonts/*를 미리 캐시(첫 방문 자산 누락 방지, 최대 40개, .wasm 제외).
+ * - /assets/*: 해시·immutable → 캐시 우선. /fonts/*: 고정 파일명 → stale-while-revalidate(LOW-511-4).
  * - 그 밖(/api, Functions, 외부 출처, POST): 손대지 않음.
  */
-const VERSION = 'rp-sw-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const VERSION = 'rp-sw-v2';
+const SHELL_STATIC = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const HTML_RE = /(?:src|href)=["'](\/(?:assets|fonts)\/[^"'?#\s]+)["']/g;
+const CSS_URL_RE = /url\(\s*["']?(\/(?:assets|fonts)\/[^"')?#\s]+)["']?\s*\)/g;
+// JS 안의 "/assets/x" · "/fonts/x" · "./x.js"(같은 /assets/ 기준) 문자열. 워커·지연 청크를 따라간다.
+const JS_RE = /["'`]((?:\/(?:assets|fonts)\/|\.\/)[A-Za-z0-9._-]+)["'`]/g;
+const MAX_PRECACHE = 40;
+// 대형 엔진 바이너리는 install에서 받지 않는다(첫 방문 이중 다운로드 방지). 제어 중 재방문에서 런타임 캐시.
+const SKIP_PRECACHE = /\.wasm(?:\.bin)?$/;
+
+function collect(re, text, base) {
+  const out = new Set();
+  for (const m of text.matchAll(re)) {
+    const u = m[1].startsWith('./') ? base + m[1].slice(2) : m[1];
+    if (u.startsWith('/assets/') || u.startsWith('/fonts/')) out.add(u);
+  }
+  return [...out];
+}
+
+/** "/" 셸 응답을 저장하고, 셸 HTML → CSS·JS(워커 포함)가 가리키는 같은 출처 자산을 선캐시한다. */
+async function cacheShell(c, res) {
+  if (!res || !res.ok || res.type !== 'basic') return;
+  const html = await res.clone().text();
+  await c.put('/', res);
+  const seen = new Set();
+  let queue = collect(HTML_RE, html, '/assets/');
+  while (queue.length && seen.size < MAX_PRECACHE) {
+    const next = [];
+    await Promise.all(queue.filter((u) => !seen.has(u) && !SKIP_PRECACHE.test(u)).slice(0, MAX_PRECACHE - seen.size).map(async (u) => {
+      seen.add(u);
+      try {
+        const r = await fetch(u);
+        if (!r.ok || r.type !== 'basic') return;
+        if (u.endsWith('.js') || u.endsWith('.css')) {
+          const t = await r.clone().text();
+          next.push(...collect(u.endsWith('.css') ? CSS_URL_RE : JS_RE, t, '/assets/'));
+        }
+        await c.put(u, r);
+      } catch { /* 오프라인·실패는 조용히 건너뜀 */ }
+    }));
+    queue = next;
+  }
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(VERSION)
+      .then((c) => c.addAll(SHELL_STATIC).then(() => fetch('/', { cache: 'no-cache' }).then((r) => cacheShell(c, r))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -28,18 +74,39 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('/', { cacheName: VERSION }).then((r) => r || Response.error())),
+      fetch(req)
+        .then((res) => {
+          if (url.pathname === '/') event.waitUntil(caches.open(VERSION).then((c) => cacheShell(c, res.clone())));
+          return res;
+        })
+        .catch(() => caches.match('/', { cacheName: VERSION }).then((r) => r || Response.error())),
     );
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/fonts/')) {
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.open(VERSION).then((c) =>
         c.match(req).then((hit) => hit || fetch(req).then((res) => {
           if (res.ok && res.type === 'basic') c.put(req, res.clone());
           return res;
         })),
+      ),
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/fonts/')) {
+    event.respondWith(
+      caches.open(VERSION).then((c) =>
+        c.match(req).then((hit) => {
+          const net = fetch(req).then((res) => {
+            if (res.ok && res.type === 'basic') c.put(req, res.clone());
+            return res;
+          });
+          if (hit) { event.waitUntil(net.catch(() => undefined)); return hit; }
+          return net;
+        }),
       ),
     );
   }
