@@ -19,17 +19,17 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorSpec> = {
     recovery: 'NONE',
   },
   INPUT_TOO_LARGE: {
-    ko: { title: '한 번에 64 KB(65,536 B)까지만 변환할 수 있어요.', action: '앞 64 KB만 적용' },
+    ko: { title: '한 번에 64 KB(65,536 B)까지만 조판할 수 있어요.', action: '앞 64 KB만 적용' },
     en: { title: 'Maximum input size is 64 KB (65,536 B).', action: 'Trim to 64 KB' },
     recovery: 'TRUNCATE_64K',
   },
   COMPILE_TIMEOUT: {
-    ko: { title: '변환이 8초를 넘겨 자동 중단되었어요. 표·코드를 줄여 다시 시도해 주세요.', action: '엔진 재시작' },
+    ko: { title: '조판이 8초를 넘겨 자동 중단되었어요. 표·코드를 줄여 다시 시도해 주세요.', action: '엔진 재시작' },
     en: { title: 'Compilation exceeded 8s and was reset. Try simplifying large tables or code.', action: 'Restart engine' },
     recovery: 'RESTART_WORKER',
   },
   SYNTAX_PARSE_ERROR: {
-    ko: { title: '일부 특수 기호 변환 중 오류가 발생했어요.', action: '일반 텍스트로 재변환' },
+    ko: { title: '일부 특수 기호 정리 중 오류가 발생했어요.', action: '일반 텍스트로 다시 조판' },
     en: { title: 'Some special characters could not be parsed.', action: 'Retry as plain text' },
     recovery: 'PLAIN_FALLBACK',
   },

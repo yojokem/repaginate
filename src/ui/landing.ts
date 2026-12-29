@@ -89,7 +89,7 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     pageTitle: 'Repaginate · Paste your notes, get an A4 PDF',
     heroTitle: 'Paste your notes. Print them on A4.',
     heroBody:
-      'Repaginate is an editor that re-lays out pasted text as a print-ready document. Paste text from Notion or any notes app and Repaginate lays it out as a two-column summary, a bullet brief, or a report PDF. No install, no sign-in, and your text is processed in your browser.',
+      'Repaginate is an editor that re-lays out pasted text as a print-ready document. It lays out text pasted from Notion or any notes app as a two-column summary, a bullet brief, or a report PDF. No install, no sign-in, and your text is processed in your browser.',
     cta: 'Try it free',
     trustLine: 'No account needed. Your text is not uploaded.',
     howBody: 'Paste, let it read your headings and lists, check the preview, then save the PDF.',
