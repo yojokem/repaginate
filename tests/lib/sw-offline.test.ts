@@ -185,6 +185,18 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     }
   });
 
+  it('0054 LOW-573-2: 동일 VERSION 갱신에서 fetch(\'/\')가 끊기면 정적 자산도 옛것 그대로(셸·자산 혼합 없음)', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{"v":1}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    const c = env.store.get('rp-sw-v2')!;
+    site['/manifest.webmanifest'] = '{"v":2}';
+    env.failOn('/');
+    await expect(env.run('install')).rejects.toThrow(/network/);
+    expect(c.get('/manifest.webmanifest')?._b).toBe('{"v":1}');
+    expect(c.get('/')?._b).toBe(html('a1'));
+  });
+
   it('0049 MED-571-1: 고아 캐시 삭제가 reject해도 원래 install 오류가 그대로 던져진다', async () => {
     const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
     const env = setup(site);

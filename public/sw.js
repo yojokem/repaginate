@@ -67,7 +67,8 @@ async function cacheShell(c, res) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(VERSION)
-      .then((c) => c.addAll(SHELL_STATIC).then(() => fetch('/', { cache: 'no-cache' }).then((r) => cacheShell(c, r))))
+      // 0054 LOW-573-2: "/"를 먼저 받는다. 그 fetch가 끊기면 addAll 전이라 같은 이름 캐시의 정적 자산도 옛것 그대로(혼합 상태 없음).
+      .then((c) => fetch('/', { cache: 'no-cache' }).then((r) => c.addAll(SHELL_STATIC).then(() => cacheShell(c, r))))
       // 0048 LOW-568-2: 끊긴 갱신 설치가 실패하면 이번 설치가 채운 새 캐시를 지운다(고아 캐시 방지).
       // 0049 MED-571-1: 지우는 건 cacheShell이 rpOrphan을 단 경우(이 캐시에 셸 없음 확인)만. 동일 VERSION 갱신에서
       // addAll·fetch('/')가 실패하면 같은 이름의 캐시가 옛 워커의 라이브 캐시이므로 지우지 않는다.
