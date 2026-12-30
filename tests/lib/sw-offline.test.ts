@@ -11,7 +11,7 @@ function mkRes(body: string, ok = true) {
   return make();
 }
 
-function setup(site: Record<string, string>) {
+function setup(site: Record<string, string>, ctx: Record<string, unknown> = {}) {
   const store = new Map<string, Map<string, any>>();
   let online = true;
   const key = (r: any) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).pathname;
@@ -50,7 +50,7 @@ function setup(site: Record<string, string>) {
       return undefined;
     },
   };
-  vm.runInNewContext(SRC, { self, caches, fetch: fakeFetch, URL, Response: { error: () => ({ type: 'error' }) }, Promise, Set });
+  vm.runInNewContext(SRC, { self, caches, fetch: fakeFetch, URL, Response: { error: () => ({ type: 'error' }) }, Promise, Set, ...ctx });
   const run = async (type: string, extra: any = {}) => {
     const waits: Promise<unknown>[] = [];
     let responded: Promise<any> | undefined;
@@ -230,6 +230,21 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     expect(r?._b).toBe(html('b2'));
     expect(env.store.get('rp-sw-v2')?.get('/')).toBeUndefined();
     expect(env.store.get('rp-sw-v0-old')?.get('/')?._b).toBe(html('a1'));
+  });
+
+  it('0058 LOW-577-1: 런타임 셸 저장 실패는 워커 수명당 1회만 경고 · URL 미포함 · 정상 경로는 경고 0', async () => {
+    const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const warns: unknown[][] = [];
+    const env = setup(site, { console: { warn: (...a: unknown[]) => { warns.push(a); } } });
+    env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
+    env.failOn('/assets/index-b2.js');
+    await env.nav('/');
+    await env.nav('/');
+    expect(warns).toHaveLength(1);
+    expect(String(warns[0][0])).not.toMatch(/https?:|\/assets\//);
+    const ok = setup({ '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': 'css1' }, { console: { warn: (...a: unknown[]) => { warns.push(a); } } });
+    await ok.nav('/');
+    expect(warns).toHaveLength(1);
   });
 
   it('0050 LOW-575-1: 런타임 cacheShell 정상 경로는 그대로 셸 저장', async () => {

@@ -13,6 +13,7 @@ const CSS_URL_RE = /url\(\s*["']?(\/(?:assets|fonts)\/[^"')?#\s]+)["']?\s*\)/g;
 // JS 안의 "/assets/x" · "/fonts/x" · "./x.js"(같은 /assets/ 기준) 문자열. 워커·지연 청크를 따라간다.
 const JS_RE = /["'`]((?:\/(?:assets|fonts)\/|\.\/)[A-Za-z0-9._-]+)["'`]/g;
 const MAX_PRECACHE = 40;
+let shellSaveFails = 0; // 0058 LOW-577-1: 런타임 셸 저장 실패 횟수(관측용, 첫 1회만 console.warn)
 // 대형 엔진 바이너리는 install에서 받지 않는다(첫 방문 이중 다운로드 방지). 제어 중 재방문에서 런타임 캐시.
 const SKIP_PRECACHE = /\.wasm(?:\.bin)?$/;
 
@@ -100,7 +101,8 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           // 0050 LOW-575-1: 런타임 셸 갱신에서 cacheShell이 던지면(끊김+이 캐시 셸 없음+다른 캐시 셸 있음) 저장만 건너뛴다.
           // 응답은 이미 돌려줬고 install 전용 실패 신호라 여기선 삼킨다(waitUntil 미처리 reject 방지).
-          if (url.pathname === '/') event.waitUntil(caches.open(VERSION).then((c) => cacheShell(c, res.clone())).catch(() => {}));
+          // 0058 LOW-577-1: 무음 처리 대신 워커 수명당 1회만 경고(URL·본문 없음, Zero-PII). 응답·재시도 동작은 불변.
+          if (url.pathname === '/') event.waitUntil(caches.open(VERSION).then((c) => cacheShell(c, res.clone())).catch(() => { if (++shellSaveFails === 1 && typeof console !== 'undefined') console.warn('rp-sw: runtime shell save skipped'); }));
           return res;
         })
         .catch(() => caches.match('/', { cacheName: VERSION }).then((r) => r || Response.error())),
