@@ -161,7 +161,8 @@ export function createThemeController(deps: ThemeDeps): ThemeController {
   const onStorage = (e: StorageEventLike) => {
     if (e.key !== null && e.key !== THEME_KEY) return;
     const next = readThemeMode(deps.storage);
-    if (next === mode) return;
+    // 0057 LOW-560-3: 모드가 같아도 DOM은 다시 맞춘다(다른 스크립트가 data-theme 등을 건드렸어도 자가 복구). 구독 통지는 생략.
+    if (next === mode) { resolved = applyTheme(deps.doc, mode, systemDark()); return; }
     mode = next;
     sync();
   };
