@@ -197,6 +197,18 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     expect(c.get('/')?._b).toBe(html('a1'));
   });
 
+  it('0055 LOW-622-1: 동일 VERSION 갱신에서 \'/\'가 non-ok면 설치는 끝나되 정적 자산·셸 모두 옛것 그대로', async () => {
+    const site: Record<string, string> = { '/': html('a1'), '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{"v":1}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    const c = env.store.get('rp-sw-v2')!;
+    site['/manifest.webmanifest'] = '{"v":2}';
+    delete site['/'];
+    await env.run('install');
+    expect(c.get('/manifest.webmanifest')?._b).toBe('{"v":1}');
+    expect(c.get('/')?._b).toBe(html('a1'));
+  });
+
   it('0049 MED-571-1: 고아 캐시 삭제가 reject해도 원래 install 오류가 그대로 던져진다', async () => {
     const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
     const env = setup(site);
