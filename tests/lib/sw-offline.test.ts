@@ -209,6 +209,28 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     expect(c.get('/')?._b).toBe(html('a1'));
   });
 
+  it('0059 LOW-628-1: VERSION 갱신 설치에서 \'/\'가 non-ok면 설치 실패 → 옛 캐시·옛 셸 유지 · 새 캐시 남지 않음 · 오프라인 재방문 정상', async () => {
+    const site: Record<string, string> = { '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    env.store.set('rp-sw-v0-old', new Map<string, any>([['/', mkRes(html('a1'))]]));
+    await expect(env.run('install')).rejects.toThrow(/non-ok shell/);
+    expect(env.store.has('rp-sw-v2')).toBe(false);
+    expect(env.store.get('rp-sw-v0-old')?.get('/')?._b).toBe(html('a1'));
+    env.setOnline(false);
+    expect((await env.caches.match('/'))?._b).toBe(html('a1'));
+  });
+
+  it('0059 LOW-628-1: 첫 설치에서 \'/\'가 non-ok면 기존처럼 설치는 끝남(던지지 않음) · 이후 "/" 탐색 성공 시 셸 저장', async () => {
+    const site: Record<string, string> = { '/assets/index-a1.js': 'js1', '/assets/index-a1.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
+    const env = setup(site);
+    await env.run('install');
+    expect(env.store.get('rp-sw-v2')?.get('/')).toBeUndefined();
+    site['/'] = html('a1');
+    await env.nav('/');
+    env.setOnline(false);
+    expect((await env.nav('/'))._b).toBe(html('a1'));
+  });
+
   it('0049 MED-571-1: 고아 캐시 삭제가 reject해도 원래 install 오류가 그대로 던져진다', async () => {
     const site: Record<string, string> = { '/': html('b2'), '/assets/index-b2.js': 'js2', '/assets/index-b2.css': '', '/manifest.webmanifest': '{}', '/icon-192.png': 'p', '/icon-512.png': 'p' };
     const env = setup(site);
