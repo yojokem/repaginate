@@ -246,3 +246,15 @@ describe('LOW-568-1 다크 미디어 검출기 정의는 tests/ 전체에서 1�
     expect(("new RegExp('" + at + "\\s*dark')").split(forms[3]).length - 1).toBe(1);
   });
 });
+
+// 0053: LOW-613-1 (613-안티 실측, 614-Muse 권고)
+describe('LOW-613-1 /licenses.html 표 셀 긴 토큰 줄바꿈 (360px 가로 넘침 방지)', () => {
+  it('th,td 규칙에 overflow-wrap:anywhere, table display는 그대로', () => {
+    const html = readFileSync('public/licenses.html', 'utf8');
+    const cell = html.match(/th,td\{([^}]*)\}/)?.[1] ?? '';
+    expect(cell).toMatch(/(^|;)overflow-wrap:anywhere(;|$)/);
+    const table = html.match(/(?:^|[}>])table\{([^}]*)\}/)?.[1] ?? '';
+    expect(table).not.toBe('');
+    expect(table).not.toMatch(/display:/);
+  });
+});
