@@ -213,6 +213,9 @@ describe('0032 SW 오프라인 재방문 (MED-511-1)', () => {
     const env = setup(site);
     await env.nav('/');
     expect(env.store.get('rp-sw-v2')?.get('/')?._b).toBe(html('a1'));
+    // 0051 LOW-577-2: 정상 경로에서 셸이 가리키는 자산도 같은 캐시에 함께 저장된다
+    expect(env.store.get('rp-sw-v2')?.get('/assets/index-a1.js')?._b).toBe('js1');
+    expect(env.store.get('rp-sw-v2')?.has('/assets/index-a1.css')).toBe(true);
   });
 
   it('0048 LOW-568-2: 성공한 설치·첫 설치 끊김은 새 캐시를 지우지 않는다', async () => {
