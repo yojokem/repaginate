@@ -105,3 +105,69 @@ export function createHistoryController(deps: HistoryDeps): HistoryController {
     status: () => (list.length === 0 ? HISTORY_MESSAGES.EMPTY : `기록 ${list.length}건`),
   };
 }
+
+// 0097: 버전 기록 패널 DOM (무료 100% · 게이트 없음 · 네트워크 0). 접힌 <details> 1줄, 글자는 textContent만 쓴다.
+export function historyRowText(row: HistoryRow, now: number): string {
+  const mins = Math.max(0, Math.floor((now - row.createdAt) / 60_000));
+  const when = mins < 1 ? '방금' : mins < 60 ? `${mins}분 전` : `${Math.floor(mins / 60)}시간 전`;
+  const name = row.label ? `${row.label} · ` : '';
+  return `${name}${when} · +${row.added} -${row.removed}줄`;
+}
+
+export function createHistoryPanel(
+  ctl: HistoryController,
+  opts: { now(): number; confirmRemove?: () => boolean; onStatus(msg: string): void },
+) {
+  const el = document.createElement('details');
+  el.className = 'rp-history';
+  const summary = document.createElement('summary');
+  summary.textContent = '버전 기록';
+  const statusLine = document.createElement('p');
+  statusLine.className = 'rp-history-status';
+  statusLine.setAttribute('aria-live', 'polite');
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.textContent = '지금 기록';
+  const list = document.createElement('ul');
+  list.className = 'rp-history-list';
+  el.append(summary, saveBtn, statusLine, list);
+
+  const say = (msg: string) => {
+    statusLine.textContent = msg;
+    opts.onStatus(msg);
+  };
+  async function run(task: () => Promise<string>): Promise<void> {
+    try {
+      say(await task());
+    } catch {
+      say('버전 기록 작업 중 문제가 생겼어요. 다시 시도해 주세요.');
+    }
+    refresh();
+  }
+  function refresh(): void {
+    if (!statusLine.textContent) statusLine.textContent = ctl.status();
+    const now = opts.now();
+    list.replaceChildren(
+      ...ctl.rows().map((row) => {
+        const li = document.createElement('li');
+        const text = document.createElement('span');
+        text.textContent = historyRowText(row, now);
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.textContent = '복원';
+        back.addEventListener('click', () => void run(() => ctl.restore(row.id)));
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '지우기';
+        del.addEventListener('click', () => {
+          if (opts.confirmRemove && !opts.confirmRemove()) return;
+          void run(() => ctl.remove(row.id));
+        });
+        li.append(text, back, del);
+        return li;
+      }),
+    );
+  }
+  saveBtn.addEventListener('click', () => void run(() => ctl.snapshot()));
+  return { el, refresh };
+}

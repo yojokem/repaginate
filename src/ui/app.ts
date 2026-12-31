@@ -37,6 +37,8 @@ import { buildOutlinePanel, cleanPastedText, outlineJumpRange, renderRescueBadge
 import { BRAND_SOURCE_ATTR, brandSourceMedia, getThemeController } from '../lib/theme';
 import { createThemeToggle } from './theme-toggle';
 import { applyEditTo, isShownWithin } from './dom-edit';
+import { createHistoryController, createHistoryPanel } from './history-panel';
+import { idbHistoryStorage } from '../lib/version-history-idb';
 
 const ENCODER = new TextEncoder();
 // Alt+1/2/3 단축키·기본 버튼은 무료 3종 고정. Pro 3종 버튼은 gate.isPro(ENABLE_PRO_UI 포함)일 때만 보인다(0079).
@@ -425,7 +427,29 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   };
   document.addEventListener('keydown', onHelpTab);
 
-  editorCol.append(formatBar, textarea);
+  // 0097: 버전 기록(0095 저장소 + 0096 컨트롤러). 무료 100% · 게이트 없음. 복원은 본문·판형만 되돌린다.
+  const historyCtl = createHistoryController({
+    storage: idbHistoryStorage(),
+    now: () => Date.now(),
+    getCurrent: () => ({ preset, markdown: textarea.value }),
+    setCurrent: (next) => {
+      userInteracted = true;
+      preset = next.preset;
+      textarea.value = next.markdown;
+      syncPresetButtons();
+      triggerCompile();
+    },
+  });
+  // 먼저 읽어 둔 목록 위에만 쓴다(init 전 autoSnapshot이 빈 목록으로 저장소를 덮지 않게).
+  const historyReady = historyCtl.init().catch(() => undefined);
+  const historyPanel = createHistoryPanel(historyCtl, {
+    now: () => Date.now(),
+    confirmRemove: () => window.confirm('이 기록을 지울까요?'),
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+  });
+  editorCol.append(formatBar, textarea, historyPanel.el);
   main.append(editorCol, previewWrap, helpOverlay);
 
   // 0013c 연결: 목차 패널(353 시안 H1~H3) · Rescue Badge 자리. outlineToHtml은 이스케이프 완료 HTML만 돌려준다.
@@ -629,6 +653,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (gen !== wipeGeneration) return; // 112-클로드B R2: wipe 이후 대기 중 초안 재저장 방지
       const res = await saveDraft(preset, textarea.value);
       if (res === 'STORAGE_QUOTA_EXCEEDED') showToast('STORAGE_QUOTA_EXCEEDED');
+      await historyReady;
+      if (gen === wipeGeneration && (await historyCtl.autoSnapshot().catch(() => false))) historyPanel.refresh(); // 0097
     }, 800);
   }
 
@@ -791,6 +817,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       }
       previewFrame.removeAttribute('src');
       updateByteCounter();
+      await historyCtl.init().catch(() => undefined); // 0097: 지운 DB를 다시 읽어 목록도 비운다
+      historyPanel.refresh();
       statusEl.textContent = '이 기기의 임시 기록을 모두 지웠습니다.';
     } catch {
       // 137-클로드 LOW-2 · 138-클로드B · #337 문구: 삭제 성공 오인을 막기 위해 직전 본문 복원 + 에러 토스트
@@ -869,6 +897,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     syncPresetButtons();
     triggerCompile();
   }
+  await historyReady; // 0097: 저장소 실패는 편집을 막지 않는다
+  historyPanel.refresh();
 
   return () => {
     window.removeEventListener('keydown', onKeyDown);
