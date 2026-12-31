@@ -239,5 +239,21 @@ export async function importLocalFile(
     const { preset, markdown, layout, meta, hf } = parseRpage(text, { skipSizeCheck: true });
     return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}), ...(hf ? { hf } : {}) };
   }
-  return { markdown: stripBom(text) }; // .md / .txt 직통
+  return { markdown: decodePlainText(new Uint8Array(await file.arrayBuffer())) }; // .md / .txt 직통 (0091)
+}
+
+/**
+ * 0091: .md/.txt 원문 디코딩. UTF-16 BOM(FF FE / FE FF)이면 그 인코딩으로 읽고, 아니면 UTF-8(BOM 1개 제거).
+ * 줄바꿈 CRLF·CR은 LF로 맞춘다(.rpage 원문은 왕복 보존을 위해 건드리지 않는다).
+ */
+export function decodePlainText(bytes: Uint8Array): string {
+  let text: string;
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    text = new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  } else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    text = new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  } else {
+    text = stripBom(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes));
+  }
+  return text.replace(/\r\n?/g, '\n');
 }
