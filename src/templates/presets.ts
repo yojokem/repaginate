@@ -1,4 +1,4 @@
-import { parseLayout, type FreePresetId, type LayoutPrefs, type PresetId, type ProPresetId } from '../lib/rpage-io';
+import { parseLayout, sanitizeHfText, type FreePresetId, type HeaderFooterPrefs, type LayoutPrefs, type PageNumbering, type PresetId, type ProPresetId } from '../lib/rpage-io';
 
 // v0.1 3종 핵심 프리셋 프리앰블 — 골든 기준선 정합 (17-2 #229·#261 · G01~G11 · manifest preset_audit)
 //  ① 번들 폰트명: RepaginateSansKR / RepaginateMono (.ttf, public/fonts/) 단일화 (#296)
@@ -82,23 +82,8 @@ export function resolvePreset(id: AnyPresetId, isPro: boolean): AnyPresetId {
   return isProPresetId(id) && !isPro ? PRO_PRESET_BASELINE[id].fallback : id;
 }
 
-/** 0078: Pro 머리글/바닥글/쪽번호 옵션. isPro가 아니면 전부 무시(무료 출력 불변). */
-export type PageNumbering = 'off' | 'n' | 'n/total';
-export interface HeaderFooterPrefs {
-  header?: string;
-  footerText?: string;
-  numbering?: PageNumbering;
-}
-export const MAX_HF_CHARS = 60;
-
-/** 문자열만, 제어문자·줄바꿈 제거, 앞뒤 공백 제거, 코드포인트 60자 상한. 비면 undefined. */
-export function sanitizeHfText(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  // eslint-disable-next-line no-control-regex
-  const cleaned = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
-  const out = Array.from(cleaned).slice(0, MAX_HF_CHARS).join('');
-  return out.length > 0 ? out : undefined;
-}
+/** 머리글/바닥글/쪽번호 옵션(842 §3: 편집·기본 서식은 무료). 무료·Pro 모두 반영, 차이는 무료 하단 Typeset 표기 유지뿐. 정의는 rpage-io(.rpage 왕복 검증과 공유), 여기서는 재노출만. */
+export { MAX_HF_CHARS, sanitizeHfText, type HeaderFooterPrefs, type PageNumbering } from '../lib/rpage-io';
 
 /** Typst 문자열 리터럴: 마크업 해석 없이 글자 그대로 찍힌다. \\ 와 " 만 이스케이프. */
 export function typstString(s: string): string {
@@ -109,15 +94,16 @@ const NUMBERING_PATTERN: Record<PageNumbering, string> = { off: 'none', n: '"1"'
 
 function pageChrome(isPro: boolean, hf?: HeaderFooterPrefs): { header: string; footer: string; numbering: string } {
   const watermark = 'align(right, text(size: 6.5pt, fill: rgb("#94a3b8"))[Typeset with Repaginate])';
-  if (!isPro) return { header: '', footer: watermark, numbering: '"1 / 1"' };
+  // 0081 v2(842 §3-4 #1): hf는 무료에서도 반영한다. isPro는 하단 표기 제거(게이트 5) 여부만 가른다.
   const head = sanitizeHfText(hf?.header);
   const foot = sanitizeHfText(hf?.footerText);
   const numbering = hf?.numbering && hf.numbering in NUMBERING_PATTERN ? NUMBERING_PATTERN[hf.numbering] : '"1 / 1"';
-  return {
-    header: head ? `, header: align(center, text(size: 8pt, fill: rgb("#64748b"), ${typstString(head)}))` : '',
-    footer: foot ? `align(right, text(size: 7pt, fill: rgb("#64748b"), ${typstString(foot)}))` : 'none',
-    numbering,
-  };
+  const header = head ? `, header: align(center, text(size: 8pt, fill: rgb("#64748b"), ${typstString(head)}))` : '';
+  const footText = foot ? `align(right, text(size: 7pt, fill: rgb("#64748b"), ${typstString(foot)}))` : '';
+  if (!isPro) {
+    return { header, footer: footText ? `stack(spacing: 2pt, ${footText}, ${watermark})` : watermark, numbering };
+  }
+  return { header, footer: footText || 'none', numbering };
 }
 
 function buildProPreamble(id: ProPresetId, layout: LayoutPrefs | undefined, hf: HeaderFooterPrefs | undefined): string {

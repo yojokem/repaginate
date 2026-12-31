@@ -17,6 +17,41 @@ export interface LayoutPrefs {
 export const VALID_MARGIN_MM: readonly MarginMm[] = [12, 15, 20];
 export const VALID_FONT_PT: readonly FontPt[] = [9.5, 10, 10.5];
 
+/** 0078 정의 · 0081: presets.ts에서 rpage-io로 옮김(.rpage 왕복 검증과 렌더가 같은 정화 규칙을 쓴다). */
+export type PageNumbering = 'off' | 'n' | 'n/total';
+export interface HeaderFooterPrefs {
+  header?: string;
+  footerText?: string;
+  numbering?: PageNumbering;
+}
+export const MAX_HF_CHARS = 60;
+
+/** 문자열만, 제어문자·줄바꿈 제거, 앞뒤 공백 제거, 코드포인트 60자 상한. 비면 undefined. */
+export function sanitizeHfText(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  // eslint-disable-next-line no-control-regex
+  const cleaned = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  const out = Array.from(cleaned).slice(0, MAX_HF_CHARS).join('');
+  return out.length > 0 ? out : undefined;
+}
+
+export const VALID_NUMBERING: readonly PageNumbering[] = ['off', 'n', 'n/total'];
+
+/** 0081: 허용값 밖은 버린다(에러 아님). 남는 값이 하나도 없으면 undefined. */
+export function parseHf(v: unknown): HeaderFooterPrefs | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const out: HeaderFooterPrefs = {};
+  const header = sanitizeHfText(o.header);
+  if (header) out.header = header;
+  const footerText = sanitizeHfText(o.footerText);
+  if (footerText) out.footerText = footerText;
+  if (typeof o.numbering === 'string' && (VALID_NUMBERING as readonly string[]).includes(o.numbering)) {
+    out.numbering = o.numbering as PageNumbering;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /**
  * 0038 (530 §4-1 · 533 H): v0.3 대비 무파괴 예약 자리. v0.2는 만들지도 보여주지도 않고,
  * 불러온 파일에 유효한 값이 있으면 저장 왕복에서 잃지 않게만 한다. 모르는 키·잘못된 값은 버린다(에러 아님).
@@ -44,6 +79,8 @@ export interface RpageV1 {
   updatedAt: string;
   layout?: LayoutPrefs;
   meta?: RpageMeta;
+  /** 0081 v2: 머리글/바닥글/쪽번호. 무료·Pro 모두 렌더 반영(842 §3), 무료는 하단 표기 유지. */
+  hf?: HeaderFooterPrefs;
 }
 
 /** 모르는 값·범위 밖 값은 버린다(에러 아님). 두 값이 모두 유효할 때만 LayoutPrefs를 돌려준다. */
@@ -90,6 +127,8 @@ interface ParsedRpage {
   layout?: LayoutPrefs;
   /** 유효할 때만 존재 (0038) */
   meta?: RpageMeta;
+  /** 유효할 때만 존재 (0081) */
+  hf?: HeaderFooterPrefs;
 }
 
 /** .rpage JSON 본문을 검증·해석한다. */
@@ -129,10 +168,18 @@ export function parseRpage(json: string, opts: { skipSizeCheck?: boolean } = {})
   if (layout) out.layout = layout;
   const meta = parseMeta(p.meta);
   if (meta) out.meta = meta;
+  const hf = parseHf(p.hf);
+  if (hf) out.hf = hf;
   return out;
 }
 
-export function buildRpagePayload(preset: PresetId, markdown: string, layout?: LayoutPrefs, meta?: RpageMeta): RpageV1 {
+export function buildRpagePayload(
+  preset: PresetId,
+  markdown: string,
+  layout?: LayoutPrefs,
+  meta?: RpageMeta,
+  hf?: HeaderFooterPrefs,
+): RpageV1 {
   const payload: RpageV1 = {
     schemaVersion: 1,
     app: 'repaginate',
@@ -144,18 +191,32 @@ export function buildRpagePayload(preset: PresetId, markdown: string, layout?: L
   if (valid) payload.layout = valid;
   const m = parseMeta(meta);
   if (m) payload.meta = m;
+  const h = parseHf(hf);
+  if (h) payload.hf = h;
   return payload;
 }
 
 /** 0031: 직렬화 결과가 2 MB를 넘으면 내려받기 전에 거부한다(불러오기 상한과 대칭). */
-export function serializeRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs, meta?: RpageMeta): string {
-  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout, meta));
+export function serializeRpage(
+  preset: PresetId,
+  markdown: string,
+  layout?: LayoutPrefs,
+  meta?: RpageMeta,
+  hf?: HeaderFooterPrefs,
+): string {
+  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout, meta, hf));
   if (utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   return json;
 }
 
-export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutPrefs, meta?: RpageMeta): void {
-  const json = serializeRpage(preset, markdown, layout, meta);
+export function exportRpage(
+  preset: PresetId,
+  markdown: string,
+  layout?: LayoutPrefs,
+  meta?: RpageMeta,
+  hf?: HeaderFooterPrefs,
+): void {
+  const json = serializeRpage(preset, markdown, layout, meta, hf);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -170,13 +231,13 @@ export function exportRpage(preset: PresetId, markdown: string, layout?: LayoutP
 
 export async function importLocalFile(
   file: File,
-): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs; meta?: RpageMeta }> {
+): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs; meta?: RpageMeta; hf?: HeaderFooterPrefs }> {
   if (file.size > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   const text = await file.text();
   if (file.name.toLowerCase().endsWith('.rpage')) {
-    // 0031: 유효한 layout은 버리지 않고 돌려준다(298 #4 P5 왕복 보존). 호출부 반영은 layout-prefs 브랜치 몫.
-    const { preset, markdown, layout, meta } = parseRpage(text, { skipSizeCheck: true });
-    return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}) };
+    // 0031: 유효한 layout은 버리지 않고 돌려준다(298 #4 P5 왕복 보존). 0081: 호출부(app.ts)가 layout·hf를 조판·저장에 반영.
+    const { preset, markdown, layout, meta, hf } = parseRpage(text, { skipSizeCheck: true });
+    return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}), ...(hf ? { hf } : {}) };
   }
   return { markdown: stripBom(text) }; // .md / .txt 직통
 }

@@ -10,11 +10,14 @@ import {
 } from '../../src/templates/presets';
 
 describe('0078 Pro 프리미엄 판형 3종 + 머리글/바닥글', () => {
-  it('무료 3종 출력은 hf를 줘도 isPro=false면 기존과 바이트 동일', () => {
+  it('0081 v2(842 §3): 무료 3종도 hf 반영, 하단 Typeset 표기 유지 / hf 없으면 기존 바이트 동일', () => {
     for (const id of ['2col', 'outline', 'report'] as const) {
-      expect(buildTypstPreamble(id, false, undefined, { header: 'H', footerText: 'F', numbering: 'off' })).toBe(
-        buildTypstPreamble(id, false),
-      );
+      const withHf = buildTypstPreamble(id, false, undefined, { header: 'H', footerText: 'F', numbering: 'off' });
+      expect(withHf).toContain('"H"');
+      expect(withHf).toContain('"F"');
+      expect(withHf).toContain('numbering: none');
+      expect(withHf).toContain('Typeset with Repaginate');
+      expect(buildTypstPreamble(id, false, undefined, undefined)).toBe(buildTypstPreamble(id, false));
     }
   });
 

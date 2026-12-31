@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync('src/ui/styles.css', 'utf8');
-const block = css.slice(css.indexOf('/* 0080 '));
+// 0081 LOW-837-1: 0080 블록 끝(다음 '/* 00' 주석 또는 파일 끝)까지만 자른다. 뒤 패치의 flex 규칙에 거짓 실패하지 않게.
+const start = css.indexOf('/* 0080 ');
+const next = css.indexOf('/* 00', start + 1);
+const block = css.slice(start, next === -1 ? undefined : next);
 
 describe('0080 상태 문구 모바일 잘림 0 (826)', () => {
   it('640px 이하에서 상태 문구 줄바꿈 허용 + 말줄임 0', () => {
