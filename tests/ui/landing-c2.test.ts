@@ -140,10 +140,19 @@ describe('AC-3 (182 · 231 · 235 C-1-4 · #476) — 랜딩 카피 v1.1 · 과�
     expect(strippedDomains).not.toContain('repaginate');
     expect(strippedDomains).toContain('Repaginate');
 
-    // #pricing 1/5 무료 · 1/19 v0.2 $29 · 14일 환불 · 라이선스 키 즉시 비활성화 명시
-    expect(LANDING_COPY_V1_1.ko.pricingNotice).toContain('1월 19일 v0.2');
-    expect(LANDING_COPY_V1_1.ko.pricingProDetail).toContain('14일');
-    expect(LANDING_COPY_V1_1.ko.pricingProDetail).toContain('즉시 비활성화');
+    // #pricing 0074 (737 §5-6 · 748 §5-4 · 769-Muse): v0.1 공개 랜딩에 가격·구매·날짜 미노출
+    expect(LANDING_COPY_V1_1.ko.pricingNotice).toBe('지금은 무료로 조판하고 PDF로 저장할 수 있어요.');
+    const pricedCopy = [
+      LANDING_COPY_V1_1.ko.pricingNotice,
+      LANDING_COPY_V1_1.ko.pricingProTitle,
+      LANDING_COPY_V1_1.ko.pricingProDetail,
+      LANDING_COPY_V1_1.ko.pricingProCta,
+      LANDING_COPY_V1_1.ko.roadmapStatus,
+      LANDING_COPY_V1_1.en.pricingNotice,
+      LANDING_COPY_V1_1.en.pricingPro,
+      LANDING_COPY_V1_1.en.roadmapStatus,
+    ].join('\n');
+    expect(pricedCopy).not.toMatch(/\$|\d+월|\d+일|구매|결제|\b(Jan|Dec)\b|\bv0\.\d|one-time/);
 
     // #roadmap 미탑재 포맷은 "출시 예정" 배지 전용
     expect(LANDING_COPY_V1_1.ko.roadmapBadge).toBe('출시 예정');

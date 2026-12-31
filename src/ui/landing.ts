@@ -58,17 +58,14 @@ export const LANDING_COPY_V1_1 = Object.freeze({
       }),
     ]),
     pricingTitle: '요금제',
-    pricingNotice:
-      '1월 5일 v0.1까지는 모든 기본 형식을 무료로 씁니다. Pro는 1월 19일 v0.2부터 구매할 수 있습니다.',
+    pricingNotice: '지금은 무료로 조판하고 PDF로 저장할 수 있어요.',
     pricingFreeTitle: 'Free $0',
     pricingFreeDetail: '모든 기본 형식 · 개인·상업 이용 가능 · PDF 하단에 작은 Repaginate 표기',
-    pricingProTitle: 'Pro $29 한 번 결제',
-    pricingProDetail:
-      '하단 표기 제거 · v0.x 기간에 나오는 추가 템플릿 팩 포함(1월 19일부터) · 구매 후 14일 안에는 이유 없이 전액 환불 · 환불 시 라이선스 키는 즉시 비활성화',
-    pricingProCta: 'Repaginate Pro 구매 ($29)',
+    pricingProTitle: '무료로 시작하기',
+    pricingProDetail: '가입 없이 브라우저에서 바로 조판하고 PDF로 저장할 수 있어요.',
+    pricingProCta: '편집기 열기',
     roadmapTitle: '로드맵',
-    roadmapStatus:
-      '12월 24일 첫 공개 빌드, 12월 26일부터 repaginate.app에서 운영 중. 1월 5일 v0.1, 1월 19일 v0.2 예정.',
+    roadmapStatus: '새 기능은 준비되는 대로 이 페이지에서 알려 드릴게요.',
     roadmapBadge: '출시 예정',
     roadmapUpcoming: Object.freeze([
       '한글·파워포인트 원고를 불러와 다시 구성하기',
@@ -95,13 +92,10 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     cta: 'Try it free',
     trustLine: 'No account needed. Your text is not uploaded.',
     howBody: 'Paste, let it read your headings and lists, check the preview, then save the PDF.',
-    pricingNotice:
-      'Every basic layout is free through v0.1 (Jan 5). Pro becomes available with v0.2 (Jan 19).',
+    pricingNotice: 'Typesetting and PDF saving are free right now.',
     pricingFree: 'Free $0 · All basic layouts · Personal and commercial use · Small Repaginate mark in the PDF footer',
-    pricingPro:
-      'Pro $29 one-time · Removes the footer mark · Includes template packs released during v0.x (from Jan 19) · Full refund within 14 days, no questions asked · Refunded license keys are deactivated immediately',
-    roadmapStatus:
-      'First public build on Dec 24, live at repaginate.app since Dec 26. v0.1 planned Jan 5, v0.2 planned Jan 19.',
+    pricingPro: 'Start free · No sign-up. Typeset in your browser and save as PDF.',
+    roadmapStatus: 'We will announce new features on this page when they are ready.',
     roadmapUpcoming: Object.freeze([
       'Bring in Hangul and PowerPoint drafts and re-lay them out',
       'Mind map export',
