@@ -2,7 +2,10 @@
 // - 저장 필드 정본: schemaVersion: 1, app: "repaginate", preset, markdown, updatedAt
 // - 불러오기 시 markdown ?? source 하위호환 (#245 → #296)
 // - 파일 크기 상한 2 MB 통일 (#296 · 모바일 메모리 방어 · Phase 2 R2 2 MB 정합)
-export type PresetId = '2col' | 'outline' | 'report';
+/** 0079 (808·810 §8-a): 무료 3종 + Pro 프리미엄 3종. 저장·불러오기는 6종 id를 보존하고, 렌더는 resolvePreset fallback(게이트 1곳). */
+export type FreePresetId = '2col' | 'outline' | 'report';
+export type ProPresetId = 'academic' | 'book' | 'handout';
+export type PresetId = FreePresetId | ProPresetId;
 
 /** 298 #4 P5 프리셋 미세조정 — 3단 고정값만 (스키마 1 선택 필드, 기존 파일·파서 호환) */
 export type MarginMm = 12 | 15 | 20;
@@ -54,7 +57,7 @@ export function parseLayout(v: unknown): LayoutPrefs | undefined {
   return { marginMm: m as MarginMm, fontPt: f as FontPt };
 }
 
-export const VALID_PRESETS: ReadonlySet<PresetId> = new Set<PresetId>(['2col', 'outline', 'report']);
+export const VALID_PRESETS: ReadonlySet<PresetId> = new Set<PresetId>(['2col', 'outline', 'report', 'academic', 'book', 'handout']);
 export const MAX_BYTES = 2 * 1024 * 1024; // 2 MB 상한 (브라우저 프리징 방지)
 export const MAX_FILE_BYTES = MAX_BYTES;
 

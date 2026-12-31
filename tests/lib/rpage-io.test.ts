@@ -25,7 +25,7 @@ describe('rpage-io (#282 + #296 정합)', () => {
   it('파일·초안 상한은 2 MB 로 통일돼 있다 (#296)', () => {
     expect(MAX_BYTES).toBe(2 * 1024 * 1024);
     expect(MAX_FILE_BYTES).toBe(MAX_BYTES);
-    expect([...VALID_PRESETS].sort()).toEqual(['2col', 'outline', 'report']);
+    expect([...VALID_PRESETS].sort()).toEqual(['2col', 'academic', 'book', 'handout', 'outline', 'report']); // 0079: 무료 3 + Pro 3
   });
 
   it('정본 v1 .rpage(schemaVersion·app·preset·markdown)를 읽는다', () => {

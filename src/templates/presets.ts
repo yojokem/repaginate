@@ -1,4 +1,4 @@
-import { parseLayout, type LayoutPrefs, type PresetId } from '../lib/rpage-io';
+import { parseLayout, type FreePresetId, type LayoutPrefs, type PresetId, type ProPresetId } from '../lib/rpage-io';
 
 // v0.1 3종 핵심 프리셋 프리앰블 — 골든 기준선 정합 (17-2 #229·#261 · G01~G11 · manifest preset_audit)
 //  ① 번들 폰트명: RepaginateSansKR / RepaginateMono (.ttf, public/fonts/) 단일화 (#296)
@@ -38,8 +38,9 @@ export const PRESET_BASELINE = {
 } as const;
 
 // 0078 (799 §7 클로드 ②): Pro 프리미엄 판형 3종. 무료 3종(PRESET_BASELINE·골든 G01~G11)은 건드리지 않는다.
-export type ProPresetId = 'academic' | 'book' | 'handout';
-export type AnyPresetId = PresetId | ProPresetId;
+export type { ProPresetId };
+/** 0079: PresetId가 6종이 되어 AnyPresetId는 별칭으로만 남긴다(0078 호출부 호환). */
+export type AnyPresetId = PresetId;
 export const PRO_PRESET_IDS: readonly ProPresetId[] = ['academic', 'book', 'handout'];
 
 export const PRO_PRESET_BASELINE = {
@@ -70,7 +71,7 @@ export const PRO_PRESET_BASELINE = {
     justify: false,
     fallback: 'outline',
   },
-} as const satisfies Record<ProPresetId, { fallback: PresetId } & Record<string, unknown>>;
+} as const satisfies Record<ProPresetId, { fallback: FreePresetId } & Record<string, unknown>>;
 
 export function isProPresetId(v: unknown): v is ProPresetId {
   return typeof v === 'string' && (PRO_PRESET_IDS as readonly string[]).includes(v);
@@ -160,7 +161,7 @@ export function buildTypstPreamble(
 ): string {
   const resolved = resolvePreset(presetIn, isPro);
   if (isProPresetId(resolved)) return buildProPreamble(resolved, layout, hf);
-  const preset: PresetId = resolved;
+  const preset: FreePresetId = resolved;
   const chrome = pageChrome(isPro, hf);
   const footer = chrome.footer;
 

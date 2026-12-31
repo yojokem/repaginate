@@ -2,6 +2,7 @@ import { findSampleBySlug, SAMPLE_SLUGS, type SampleDoc, type SampleSlug } from 
 import { normalizeSourceChannel, type SourceChannel } from './analytics';
 import type { PresetId } from './rpage-io';
 
+// 0079 · LOW-807-1: URL 프리필은 무료 3종만 유지한다(?preset=academic 등으로 Pro 판형에 들어오는 경로 0). VALID_PRESETS 6종과 의도적으로 다르다.
 const ALLOWED_PRESETS = new Set<string>(['2col', 'outline', 'report']);
 const ALLOWED_SAMPLES = new Set<string>(SAMPLE_SLUGS);
 

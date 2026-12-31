@@ -1,4 +1,4 @@
-import type { PresetId } from './rpage-io';
+import { VALID_PRESETS, type PresetId } from './rpage-io';
 import type { SampleSlug } from '../data/samples';
 
 export type FunnelEvent =
@@ -70,7 +70,8 @@ export function toMsBucket(ms: number): MsBucket {
 /** 허용 키 외 모든 필드를 강제 제거해 Zero-PII 보장 */
 export function buildSafePayload(ev: FunnelEvent, props?: SafeProps): AnalyticsPayload {
   const out: AnalyticsPayload = { ev };
-  if (props?.preset === '2col' || props?.preset === 'outline' || props?.preset === 'report') {
+  // 0079: functions/e.ts ALLOWED_PRESETS와 같은 6종 화이트리스트(VALID_PRESETS 정본)
+  if (typeof props?.preset === 'string' && VALID_PRESETS.has(props.preset)) {
     out.preset = props.preset;
   }
   if (props?.byteBucket === '<4k' || props?.byteBucket === '4k-16k' || props?.byteBucket === '16k-64k') {

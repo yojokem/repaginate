@@ -10,7 +10,8 @@ const ALLOWED_EVENTS = new Set([
   'pro_cta_click',
   'checkout_open',
 ]);
-const ALLOWED_PRESETS = new Set(['2col', 'outline', 'report']);
+// 0079 · LOW-807-1: src/lib/rpage-io.ts VALID_PRESETS와 같은 6종(내부 id만). 빠지면 Pro 판형 이벤트의 preset이 빈 값으로 남는다.
+const ALLOWED_PRESETS = new Set(['2col', 'outline', 'report', 'academic', 'book', 'handout']);
 const ALLOWED_BYTES = new Set(['<4k', '4k-16k', '16k-64k']);
 const ALLOWED_MS = new Set(['<300', '300-1000', '>1000']);
 // #331 + 180 P-A3 + 322 §2: ?src= 유입 채널 고정 화이트리스트 7종(ext·obsidian 추가). 임의 문자열(이메일·ID 등 PII 포함)은 other로 정규화해 원문 기록 0.

@@ -4,7 +4,7 @@ import { markdownToTypst, MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
 import { exportRpage, importLocalFile, saveFailMessage, type PresetId, type RpageMeta } from '../lib/rpage-io';
 import { loadDraft, saveDraft, wipeAllLocalData } from '../lib/draft-store';
-import { buildTypstPreamble } from '../templates/presets';
+import { buildTypstPreamble, isProPresetId, PRO_PRESET_BASELINE, PRO_PRESET_IDS, resolvePreset } from '../templates/presets';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
 import { SaveQueue } from '../lib/save-queue';
 import { TypstWorkerClient, type CompileResult } from '../worker/client';
@@ -29,12 +29,24 @@ import { createThemeToggle } from './theme-toggle';
 import { applyEditTo, isShownWithin } from './dom-edit';
 
 const ENCODER = new TextEncoder();
+// Alt+1/2/3 단축키·기본 버튼은 무료 3종 고정. Pro 3종 버튼은 gate.isPro(ENABLE_PRO_UI 포함)일 때만 보인다(0079).
 const PRESET_ORDER: readonly PresetId[] = ['2col', 'outline', 'report'];
 const PRESET_LABELS: Record<PresetId, string> = {
   '2col': '2단 요약',
   outline: '개조식',
   report: 'A4 리포트',
+  // 806-Muse §1 정본 노출명(KR). 내부 id는 화면에 쓰지 않는다.
+  academic: '논문',
+  book: '전자책',
+  handout: '핸드아웃',
 };
+
+/** 0079: 무료 상태에서 Pro 판형 파일·초안을 열었을 때 상태 줄 1줄 안내(806-Muse §1 형태, Muse 대조 대기). */
+export function proFallbackNotice(id: PresetId, isPro: boolean): string | null {
+  if (isPro || !isProPresetId(id)) return null;
+  const fb = PRO_PRESET_BASELINE[id].fallback;
+  return `${PRESET_LABELS[id]} 판형은 Pro에서 사용할 수 있어요. ${PRESET_LABELS[fb]} 판형으로 열었습니다.`;
+}
 
 // 112-클로드B R1: macOS Option+1/2/3은 e.key가 ¡™£ 등 특수문자로 들어오므로 물리 키 e.code로 판별한다.
 const DIGIT_CODES = ['Digit1', 'Digit2', 'Digit3'] as const;
@@ -179,16 +191,18 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   presetGroup.setAttribute('role', 'group');
   presetGroup.setAttribute('aria-label', '조판 프리셋');
   const presetBtns = new Map<PresetId, HTMLButtonElement>();
-  for (const id of PRESET_ORDER) {
+  for (const id of [...PRESET_ORDER, ...PRO_PRESET_IDS]) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = PRESET_LABELS[id];
     btn.dataset.preset = id; // #314 Playwright E2E 계약 ([data-preset])
     btn.setAttribute('aria-pressed', String(id === preset));
+    if (isProPresetId(id)) btn.hidden = !gate.isPro; // 0079: v0.1(ENABLE_PRO_UI=false)에서는 항상 숨김
     btn.addEventListener('click', () => setPreset(id));
     presetBtns.set(id, btn);
     presetGroup.appendChild(btn);
   }
+  let pendingPresetNotice: string | null = null; // 0079: 다음 조판 완료 시 상태 줄에 1회 표시
 
   // 0038: 열어 둔 .rpage의 예약 meta(docId·rev). v0.2 UI는 만들거나 보여주지 않는다.
   let fileMeta: RpageMeta | undefined;
@@ -479,8 +493,11 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
 
   function syncPresetButtons(): void {
+    // 0079: 눌림 표시는 실제로 조판되는 판형(resolvePreset) 기준. 저장되는 preset id는 그대로 보존한다.
+    const shown = resolvePreset(preset, gate.isPro);
     for (const [id, btn] of presetBtns) {
-      btn.setAttribute('aria-pressed', String(id === preset));
+      if (isProPresetId(id)) btn.hidden = !gate.isPro;
+      btn.setAttribute('aria-pressed', String(id === shown));
     }
   }
 
@@ -514,7 +531,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     (res) => {
       if (scheduledGen !== wipeGeneration) return; // 112-클로드B R2: wipe 이전 세대 컴파일 결과 무시
       setLatestPdf(res.pdf);
-      statusEl.textContent = `브라우저 로컬 처리 · ${Math.round(res.elapsedMs)} ms`;
+      statusEl.textContent = pendingPresetNotice ?? `브라우저 로컬 처리 · ${Math.round(res.elapsedMs)} ms`;
+      pendingPresetNotice = null;
       if (saveQueue.fresh()) doExportPdf(); // 0071: 조판 중 눌린 저장은 최신 PDF로 1회 실행
       if (!env.isIOS) {
         if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -600,6 +618,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       const res = await validatePolarLicenseKey(rawKey);
       if (res.active) {
         gate = resolveFeatureGate(true);
+        syncPresetButtons(); // 0079: Pro 판형 버튼 노출 + 보존해 둔 Pro preset 복귀
         triggerCompile();
       }
       return res;
@@ -699,6 +718,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       userInteracted = true;
       if (imported.preset) preset = imported.preset;
       fileMeta = imported.meta; // 0038: 화면 노출 0, 다음 .rpage 저장에 그대로 싣기만
+      pendingPresetNotice = proFallbackNotice(preset, gate.isPro);
       syncPresetButtons();
       textarea.value = imported.markdown;
       triggerCompile();
@@ -810,6 +830,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   if (!userInteracted && !prefillApplied && saved && saved.markdown.trim()) {
     preset = saved.preset;
     textarea.value = saved.markdown;
+    pendingPresetNotice = proFallbackNotice(preset, gate.isPro);
     syncPresetButtons();
     triggerCompile();
   }
