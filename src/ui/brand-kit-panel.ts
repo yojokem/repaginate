@@ -9,6 +9,8 @@ export interface KitStoreLike {
   listKits(): Promise<BrandKit[]>;
   saveKit(name: unknown, hf: unknown, isPro: boolean): Promise<KitSaveResult>;
   deleteKit(id: string): Promise<boolean>;
+  renameKit(id: string, name: unknown, isPro: boolean): Promise<KitSaveResult>;
+  duplicateKit(id: string, isPro: boolean): Promise<KitSaveResult>;
 }
 
 export interface BrandKitDeps {
@@ -19,7 +21,10 @@ export interface BrandKitDeps {
   confirmDelete?: (name: string) => boolean;
 }
 
-export const KIT_MESSAGES: Record<Exclude<KitSaveResult, { ok: true }>['reason'] | 'NO_HF' | 'SAVED' | 'APPLIED' | 'DELETED', string> = {
+export const KIT_MESSAGES: Record<
+  Exclude<KitSaveResult, { ok: true }>['reason'] | 'NO_HF' | 'SAVED' | 'APPLIED' | 'DELETED' | 'RENAMED' | 'DUPLICATED' | 'ERROR',
+  string
+> = {
   NOT_PRO: 'Pro에서 브랜드 키트를 저장할 수 있습니다.',
   INVALID: '키트 이름을 입력해 주세요.',
   LIMIT_COUNT: '브랜드 키트는 5개까지 저장됩니다.',
@@ -29,7 +34,19 @@ export const KIT_MESSAGES: Record<Exclude<KitSaveResult, { ok: true }>['reason']
   SAVED: '브랜드 키트를 저장했습니다.',
   APPLIED: '브랜드 키트를 적용했습니다.',
   DELETED: '브랜드 키트를 삭제했습니다.',
+  RENAMED: '브랜드 키트 이름을 바꿨습니다.',
+  DUPLICATED: '브랜드 키트를 복제했습니다.',
+  ERROR: '브랜드 키트 작업 중 문제가 생겼습니다. 다시 시도해 주세요.',
 };
+
+/** 0088: 저장소가 예외를 던져도 패널이 멈추지 않게 하나의 오류 문구로 바꾼다. */
+async function guard(task: () => Promise<string>): Promise<string> {
+  try {
+    return await task();
+  } catch {
+    return KIT_MESSAGES.ERROR;
+  }
+}
 
 /** DOM 없는 컨트롤러(테스트 대상). 저장 중에는 save를 한 번만 받는다(연타 방지). */
 export function createBrandKitController(deps: BrandKitDeps) {
@@ -46,24 +63,46 @@ export function createBrandKitController(deps: BrandKitDeps) {
       if (saving) return '';
       saving = true;
       try {
-        const res = await deps.store.saveKit(name, hf, deps.getIsPro());
-        return res.ok ? KIT_MESSAGES.SAVED : KIT_MESSAGES[res.reason];
+        return await guard(async () => {
+          const res = await deps.store.saveKit(name, hf, deps.getIsPro());
+          return res.ok ? KIT_MESSAGES.SAVED : KIT_MESSAGES[res.reason];
+        });
       } finally {
         saving = false;
       }
     },
-    async apply(id: string): Promise<string> {
-      const kit = (await deps.store.listKits()).find((k) => k.id === id);
-      if (!kit) return '';
-      deps.setHf(applyKit(kit, { hf: deps.getHf() }).hf as HeaderFooterPrefs);
-      return KIT_MESSAGES.APPLIED;
+    apply(id: string): Promise<string> {
+      return guard(async () => {
+        const kit = (await deps.store.listKits()).find((k) => k.id === id);
+        if (!kit) return '';
+        deps.setHf(applyKit(kit, { hf: deps.getHf() }).hf as HeaderFooterPrefs);
+        return KIT_MESSAGES.APPLIED;
+      });
     },
-    async remove(id: string): Promise<string> {
-      const kit = (await deps.store.listKits()).find((k) => k.id === id);
-      if (!kit) return '';
-      const ok = deps.confirmDelete ? deps.confirmDelete(kit.name) : false;
-      if (!ok) return '';
-      return (await deps.store.deleteKit(id)) ? KIT_MESSAGES.DELETED : '';
+    /** 0088: 선택한 키트 이름만 바꾼다(hf 무변경). */
+    rename(id: string, name: string): Promise<string> {
+      if (!deps.getIsPro()) return Promise.resolve(KIT_MESSAGES.NOT_PRO);
+      return guard(async () => {
+        const res = await deps.store.renameKit(id, name, deps.getIsPro());
+        return res.ok ? KIT_MESSAGES.RENAMED : KIT_MESSAGES[res.reason];
+      });
+    },
+    /** 0088: 선택한 키트를 " 사본" 이름으로 복제한다. */
+    duplicate(id: string): Promise<string> {
+      if (!deps.getIsPro()) return Promise.resolve(KIT_MESSAGES.NOT_PRO);
+      return guard(async () => {
+        const res = await deps.store.duplicateKit(id, deps.getIsPro());
+        return res.ok ? KIT_MESSAGES.DUPLICATED : KIT_MESSAGES[res.reason];
+      });
+    },
+    remove(id: string): Promise<string> {
+      return guard(async () => {
+        const kit = (await deps.store.listKits()).find((k) => k.id === id);
+        if (!kit) return '';
+        const ok = deps.confirmDelete ? deps.confirmDelete(kit.name) : false;
+        if (!ok) return '';
+        return (await deps.store.deleteKit(id)) ? KIT_MESSAGES.DELETED : '';
+      });
     },
   };
 }
@@ -92,7 +131,22 @@ export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) 
   const saveBtn = document.createElement('button');
   saveBtn.type = 'button';
   saveBtn.textContent = '현재 머리글·바닥글 저장';
-  el.append(summary, select, applyBtn, delBtn, nameInput, saveBtn);
+  // 0088: 이름 변경·복제(선택 키트 대상) · 패널 안 상태 줄(877 발견 3: 푸터 문구가 조판 문구로 바로 덮여도 여기 남는다)
+  const renameBtn = document.createElement('button');
+  renameBtn.type = 'button';
+  renameBtn.textContent = '이름 변경';
+  renameBtn.title = '입력한 이름으로 선택한 키트 이름을 바꿉니다';
+  const dupBtn = document.createElement('button');
+  dupBtn.type = 'button';
+  dupBtn.textContent = '복제';
+  const live = document.createElement('span');
+  live.className = 'rp-brand-kit-status';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  const body = document.createElement('div');
+  body.className = 'rp-brand-kit-body';
+  body.append(select, applyBtn, renameBtn, dupBtn, delBtn, nameInput, saveBtn, live);
+  el.append(summary, body);
 
   async function refresh(): Promise<void> {
     const kits = await ctl.list();
@@ -104,12 +158,16 @@ export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) 
         return o;
       }),
     );
-    applyBtn.disabled = delBtn.disabled = kits.length === 0;
+    applyBtn.disabled = delBtn.disabled = renameBtn.disabled = dupBtn.disabled = kits.length === 0;
   }
   const report = (msg: string) => {
-    if (msg) onStatus(msg);
+    if (!msg) return;
+    live.textContent = msg;
+    onStatus(msg);
   };
   applyBtn.addEventListener('click', () => void ctl.apply(select.value).then(report));
+  renameBtn.addEventListener('click', () => void ctl.rename(select.value, nameInput.value).then(report).then(refresh));
+  dupBtn.addEventListener('click', () => void ctl.duplicate(select.value).then(report).then(refresh));
   delBtn.addEventListener('click', () => void ctl.remove(select.value).then(report).then(refresh));
   saveBtn.addEventListener('click', () => {
     saveBtn.disabled = true;
@@ -126,7 +184,7 @@ export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) 
     /** gate 변경 시 호출. Pro가 아니면 숨기고 IDB도 읽지 않는다. */
     sync(): void {
       el.hidden = !deps.getIsPro();
-      if (!el.hidden) void refresh();
+      if (!el.hidden) void refresh().catch(() => report(KIT_MESSAGES.ERROR));
     },
   };
 }

@@ -70,6 +70,30 @@ export function planSaveKit(
   return { ok: true, kits: next, kit };
 }
 
+/** 0088: 이름 변경 계획(순수). 이름만 바꾸고 hf·id·순서는 그대로. 같은 이름이면 변경 없음 처리는 호출부 몫. */
+export function planRenameKit(
+  kits: readonly BrandKit[],
+  id: string,
+  name: unknown,
+  isPro: boolean,
+  now: number,
+): { ok: true; kits: BrandKit[]; kit: BrandKit } | { ok: false; reason: 'NOT_PRO' | 'INVALID' | 'LIMIT_BYTES' } {
+  if (!isPro) return { ok: false, reason: 'NOT_PRO' };
+  const cleanName = sanitizeHfText(name);
+  const idx = kits.findIndex((k) => k.id === id);
+  if (!cleanName || idx < 0) return { ok: false, reason: 'INVALID' };
+  const kit: BrandKit = { ...kits[idx], hf: { ...kits[idx].hf }, name: cleanName, updatedAt: now };
+  const next = kits.map((k, i) => (i === idx ? kit : k));
+  if (kitsByteSize(next) > MAX_KITS_BYTES) return { ok: false, reason: 'LIMIT_BYTES' };
+  return { ok: true, kits: next, kit };
+}
+
+/** 0088: 복제 이름. 40자(입력 maxLength) 안에서 " 사본"을 붙인다. */
+export function copyKitName(name: string): string {
+  const suffix = ' 사본';
+  return name.slice(0, Math.max(0, 40 - suffix.length)) + suffix;
+}
+
 /** 저장소 백엔드: 목록 전체를 한 키로 읽고 쓴다. 테스트·폴백용으로 바꿔 끼울 수 있다. */
 export interface KitBackend {
   read(): Promise<unknown>;
@@ -162,6 +186,16 @@ export function createKitStore(primary: KitBackend = idbKitBackend()) {
       if (!isPro) return Promise.resolve({ ok: false, reason: 'NOT_PRO' });
       return serial(() => saveNow(name, hf, isPro));
     },
+    /** 0088: 이름 변경. 저장·삭제와 같은 줄(serial)로 실행한다. */
+    renameKit(id: string, name: unknown, isPro: boolean): Promise<KitSaveResult> {
+      if (!isPro) return Promise.resolve({ ok: false, reason: 'NOT_PRO' });
+      return serial(() => renameNow(id, name, isPro));
+    },
+    /** 0088: 복제. 새 id로 hf를 그대로 복사하고 상한(5개·16 KiB)은 저장과 같다. */
+    duplicateKit(id: string, isPro: boolean): Promise<KitSaveResult> {
+      if (!isPro) return Promise.resolve({ ok: false, reason: 'NOT_PRO' });
+      return serial(() => duplicateNow(id, isPro));
+    },
     /** 사용자 조작 삭제만(확인 1회는 UI 몫). 없는 id면 false. */
     deleteKit(id: string): Promise<boolean> {
       return serial(() => deleteNow(id));
@@ -170,6 +204,29 @@ export function createKitStore(primary: KitBackend = idbKitBackend()) {
   async function saveNow(name: unknown, hf: unknown, isPro: boolean): Promise<KitSaveResult> {
     const kits = await readAll();
     const plan = planSaveKit(kits, name, hf, isPro, newKitId(), Date.now());
+    if (!plan.ok) return plan;
+    try {
+      await backend.write(plan.kits);
+    } catch {
+      return { ok: false, reason: 'STORAGE_QUOTA_EXCEEDED' };
+    }
+    return { ok: true, kit: plan.kit };
+  }
+  async function renameNow(id: string, name: unknown, isPro: boolean): Promise<KitSaveResult> {
+    const plan = planRenameKit(await readAll(), id, name, isPro, Date.now());
+    if (!plan.ok) return plan;
+    try {
+      await backend.write(plan.kits);
+    } catch {
+      return { ok: false, reason: 'STORAGE_QUOTA_EXCEEDED' };
+    }
+    return { ok: true, kit: plan.kit };
+  }
+  async function duplicateNow(id: string, isPro: boolean): Promise<KitSaveResult> {
+    const kits = await readAll();
+    const src = kits.find((k) => k.id === id);
+    if (!src) return { ok: false, reason: 'INVALID' };
+    const plan = planSaveKit(kits, copyKitName(src.name), src.hf, isPro, newKitId(), Date.now());
     if (!plan.ok) return plan;
     try {
       await backend.write(plan.kits);
