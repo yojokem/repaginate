@@ -48,6 +48,12 @@ describe('0030 PWA (498 §3)', () => {
     expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"');
   });
 
+  it('_headers: /fonts/* 고정 파일명 = immutable 금지, 재검증 가능 (0064)', () => {
+    const fonts = headers.match(/^\/fonts\/\*\n\s+Cache-Control: (.+)$/m);
+    expect(fonts?.[1]).toBe('public, max-age=86400, stale-while-revalidate=604800');
+    expect(fonts?.[1]).not.toContain('immutable');
+  });
+
   it('registerServiceWorker: dev·미지원·실패 시 false, 운영+지원 시 /sw.js scope /', async () => {
     const calls: unknown[] = [];
     const ok = { serviceWorker: { register: async (u: string, o?: unknown) => { calls.push([u, o]); return {}; } } };

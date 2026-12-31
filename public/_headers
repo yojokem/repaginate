@@ -21,8 +21,10 @@
 /assets/typst-compiler-0.7.0.wasm.bin
   Content-Type: application/octet-stream
 
+# 0064 · 728 §6-1: /fonts/* 는 해시 없는 고정 파일명이라 immutable 1년이면 폰트 재빌드가 재방문자에게 최대 1년 안 닿고,
+# sw.js 의 stale-while-revalidate 재검증 fetch 도 HTTP 캐시에서 끝난다(LOW-511-4와 충돌). 1일 + 재검증 7일로 낮춘다.
 /fonts/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 # 17-2 #331: Cloudflare Pages *.pages.dev 프리뷰·별칭 중복 색인 차단 (커스텀 도메인 repaginate.app 에는 적용되지 않음)
 https://:project.pages.dev/*
