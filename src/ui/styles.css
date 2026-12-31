@@ -587,6 +587,12 @@ html, body {
   .rp-landing-nav-links a { display: inline-flex; align-items: center; min-height: 40px; }
 }
 
+/* 0073 (752 비차단 관찰 2건): 640px 이하에서 바이트 카운터 한 줄 고정 · sticky PDF 저장 버튼 오른쪽 패딩(8px) 비침 가림. 641px 이상 불변 */
+@media (max-width: 640px) {
+  .rp-footer > .rp-byte-counter { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rp-toolbar button.rp-primary::after { content: ""; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 8px; background: var(--rp-surface); pointer-events: none; }
+}
+
 /* 0069 LOW-744-2 (747): 비활성 PDF 저장 버튼 이유 1줄 · 보조 톤(버튼보다 작게) */
 .rp-save-hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rp-muted); font-size: 11px; }
 .rp-save-hint[hidden] { display: none; }

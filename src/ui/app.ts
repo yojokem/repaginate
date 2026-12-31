@@ -420,6 +420,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   statusEl.setAttribute('aria-live', 'polite');
   statusEl.textContent = '브라우저 로컬 처리 · 준비 중';
   const byteCounter = document.createElement('span');
+  byteCounter.className = 'rp-byte-counter'; // 0073 · 752 관찰 1: 모바일 푸터에서 한 줄 유지
   const wipeBtn = document.createElement('button');
   wipeBtn.type = 'button';
   wipeBtn.textContent = '기록 지우기'; // 0068 · 738: 40px 높이에서 한 줄(6자)
