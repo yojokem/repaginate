@@ -608,3 +608,8 @@ html, body {
   .rp-footer > span[role="status"] { flex: 1 1 0; }
   .rp-save-hint { order: -1; flex: 1 0 100%; overflow: visible; text-overflow: clip; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
 }
+
+/* 0080 (826-클로드C·827 §5): 640px 이하에서 상태 문구도 줄바꿈 허용(말줄임 0, 0077 동형). 저장 약속 문구가 끝까지 읽힌다. 641px 이상 불변 */
+@media (max-width: 640px) {
+  .rp-footer > span[role="status"] { overflow: visible; text-overflow: clip; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
+}
