@@ -1,5 +1,5 @@
 // Cloudflare Pages Function — POST /e (Same-Origin Cookieless Zero-PII Funnel)
-// 17-2 #312 정본 + #331 + 180 P-A3 유입 src 5종(reels·dm·hn·reddit·direct, 임의 문자열은 other) 및 sample_load 속성(via·sample) 정합.
+// 17-2 #312 정본 + #331 + 180 P-A3 유입 src 7종(reels·dm·hn·reddit·direct·ext·obsidian, 임의 문자열은 other · 322 §2) 및 sample_load 속성(via·sample) 정합.
 const ALLOWED_EVENTS = new Set([
   'page_view',
   'sample_load',
