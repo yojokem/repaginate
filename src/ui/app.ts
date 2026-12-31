@@ -27,6 +27,8 @@ import {
 } from '../lib/mobile-env';
 import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
+import { createBrandKitPanel } from './brand-kit-panel';
+import { createKitStore } from '../lib/brand-kit';
 import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
 import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
 import { trackEvent, toByteBucket } from '../lib/analytics';
@@ -275,6 +277,25 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const theme = getThemeController();
   const themeToggle = createThemeToggle(theme);
   header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn, themeToggle.el);
+
+  // 0087: 브랜드 키트 패널(842 §3 2번). gate.isPro일 때만 보인다. ENABLE_PRO_UI=false(v0.1)에서는 항상 hidden.
+  const brandKitPanel = createBrandKitPanel(
+    {
+      store: createKitStore(),
+      getIsPro: () => gate.isPro,
+      getHf: () => fileHf,
+      setHf: (hf) => {
+        fileHf = hf;
+        triggerCompile();
+      },
+      confirmDelete: (name) => window.confirm(`브랜드 키트 "${name}"을(를) 삭제할까요?`),
+    },
+    (msg) => {
+      statusEl.textContent = msg;
+    },
+  );
+  header.insertBefore(brandKitPanel.el, themeToggle.el);
+  brandKitPanel.sync();
 
   // 3) 본문 워크스페이스 (네이티브 <textarea> + A4 미리보기 data-testid="preview-canvas")
   const main = document.createElement('main');
@@ -630,6 +651,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (res.active) {
         gate = resolveFeatureGate(true);
         syncPresetButtons(); // 0079: Pro 판형 버튼 노출 + 보존해 둔 Pro preset 복귀
+        brandKitPanel.sync(); // 0087
         triggerCompile();
       }
       return res;
