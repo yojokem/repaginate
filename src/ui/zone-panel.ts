@@ -78,3 +78,61 @@ function defaultId(): string {
   seq += 1;
   return `z${Date.now().toString(36)}${seq.toString(36)}`;
 }
+
+// 0100: 자유 구역 패널 DOM (무료 100% · 게이트 없음 · 네트워크 0 · 미배선). 접힌 <details> 1줄, 글자는 textContent만 쓴다.
+const KIND_NAMES: Record<ZoneKind, string> = { block: '블록', callout: '강조', aside: '곁글', box: '상자' };
+
+export function zoneRowText(z: ZoneDef): string {
+  const name = z.label ? `${z.label} · ` : '';
+  const lock = z.locked ? ' · 잠김' : '';
+  return `${name}${KIND_NAMES[z.kind] ?? z.kind} · ${z.range.end - z.range.start}자${lock}`;
+}
+
+export function createZonePanel(
+  ctl: ZoneController,
+  opts: { getSelection(): TextRange; textLength(): number; onStatus(msg: string): void },
+) {
+  const el = document.createElement('details');
+  el.className = 'rp-zones';
+  const summary = document.createElement('summary');
+  summary.textContent = '자유 구역';
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.textContent = '선택한 부분을 구역으로';
+  const status = document.createElement('p');
+  status.className = 'rp-zones-status';
+  status.setAttribute('aria-live', 'polite');
+  const list = document.createElement('ul');
+  list.className = 'rp-zones-list';
+  el.append(summary, addBtn, status, list);
+
+  const say = (msg: string) => {
+    status.textContent = msg;
+    opts.onStatus(msg);
+    refresh();
+  };
+  addBtn.addEventListener('click', () => say(ctl.add(opts.getSelection(), opts.textLength())));
+
+  function refresh(): void {
+    const items = ctl.rows().map((z) => {
+      const li = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = zoneRowText(z);
+      const lockBtn = document.createElement('button');
+      lockBtn.type = 'button';
+      lockBtn.textContent = z.locked ? '잠금 풀기' : '잠그기';
+      lockBtn.setAttribute('aria-label', `${zoneRowText(z)} ${lockBtn.textContent}`);
+      lockBtn.addEventListener('click', () => say(ctl.toggleLock(z.id)));
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.textContent = '구역 풀기';
+      rmBtn.setAttribute('aria-label', `${zoneRowText(z)} 구역 풀기`);
+      rmBtn.addEventListener('click', () => say(ctl.remove(z.id)));
+      li.append(text, lockBtn, rmBtn);
+      return li;
+    });
+    list.replaceChildren(...items);
+  }
+
+  return { el, refresh };
+}
