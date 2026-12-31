@@ -29,7 +29,8 @@ export const onRequestPost = async (ctx: { request: Request; env: Env }): Promis
   const noContent = () => new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   try {
     const raw = await ctx.request.text();
-    if (!raw || raw.length > 256) return noContent();
+    // LOW-678-2: 256은 바이트 상한(UTF-16 길이가 아님). 허용값은 전부 ASCII라 정상 페이로드 영향 0.
+    if (!raw || new TextEncoder().encode(raw).byteLength > 256) return noContent();
     const data = JSON.parse(raw) as Record<string, unknown>;
     const ev = typeof data.ev === 'string' && ALLOWED_EVENTS.has(data.ev) ? data.ev : null;
     if (!ev) return noContent();
