@@ -24,6 +24,7 @@ export const ZONE_MESSAGES = {
   UNLOCKED: '구역 잠금을 풀었어요.',
   MISSING: '이 구역을 찾을 수 없어요.',
   BLOCKED: '잠긴 구역이라 고칠 수 없어요. 잠금을 풀면 고칠 수 있어요.',
+  CONFIRM_REMOVE_LOCKED: '잠긴 구역이에요. 구역 풀기를 한 번 더 누르면 구역 표시를 풀어요. 본문은 그대로예요.',
 } as const;
 
 export interface ZoneController {
@@ -106,7 +107,10 @@ export function createZonePanel(
   list.className = 'rp-zones-list';
   el.append(summary, addBtn, status, list);
 
-  const say = (msg: string) => {
+  // 0102 (LOW-931-1): 잠긴 구역의 구역 풀기는 패널 안에서 한 번 더 눌러 확인한다(대화상자 없음).
+  let pendingRemove: string | null = null;
+  const say = (msg: string, keepPending = false) => {
+    if (!keepPending) pendingRemove = null;
     status.textContent = msg;
     opts.onStatus(msg);
     refresh();
@@ -127,7 +131,14 @@ export function createZonePanel(
       rmBtn.type = 'button';
       rmBtn.textContent = '구역 풀기';
       rmBtn.setAttribute('aria-label', `${zoneRowText(z)} 구역 풀기`);
-      rmBtn.addEventListener('click', () => say(ctl.remove(z.id)));
+      rmBtn.addEventListener('click', () => {
+        if (z.locked && pendingRemove !== z.id) {
+          pendingRemove = z.id;
+          say(ZONE_MESSAGES.CONFIRM_REMOVE_LOCKED, true);
+          return;
+        }
+        say(ctl.remove(z.id));
+      });
       li.append(text, lockBtn, rmBtn);
       return li;
     });
