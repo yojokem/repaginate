@@ -22,31 +22,42 @@ export function resolveFeatureGate(isPro: boolean, enableProUi = ENABLE_PRO_UI):
 }
 
 // 165 §1-4 · 186 B-3 · 187 §3 · 190 §1·§2 SSOT 정본 (단일가 $29 · "100%" 및 "Pro 프리셋" 금지)
+// 0082: 848-Muse §2(KR)·§3(EN) 모달 카피 정본 반영 (850 §5-2). 시제 규칙: 1/5 출시분 "출시 시 사용할 수 있습니다",
+// 준비 중 "목표로 준비 중", v0.2 "예정". 출시 전 현재형 "제공합니다" 0건. 환불·원문 처리 줄은 281·SSOT 유지.
+// 브랜드 키트 줄은 807 ③ 조건부: 1/2 QA에서 컷되면 같은 날 이 줄을 내린다.
 export const PRO_MODAL_COPY: Record<
   ProLocale,
   { title: string; bullets: readonly string[]; cta: string; keyLabel: string; close: string }
 > = {
   ko: {
-    title: 'Repaginate Pro ($29 한 번 결제)',
+    title: '편집은 무료, Pro는 시간을 아낍니다',
     bullets: [
-      'PDF 하단 Repaginate 표기 제거',
-      'v0.x 기간 추가 템플릿 팩 포함 (v0.2 1/19 예정)',
+      '문서 편집·기본 조판·제출용 PDF까지 무료로 끝낼 수 있습니다.',
+      'Pro $29 1회 결제로 1월 5일 출시 시 논문·전자책·핸드아웃 고급 판형 3종과 PDF 하단 표기 제거를 사용할 수 있습니다.',
+      '브랜드 키트 저장·재사용은 같은 출시를 목표로 준비 중입니다.',
+      '여러 문서를 1권으로 합치는 병합·배치는 v0.2에 예정되어 있습니다.',
+      '무료 PDF 하단에는 작은 "Typeset with Repaginate" 표기가 들어갑니다.',
+      '구독이 아닙니다. 한 번 결제하면 계속 씁니다.',
       '원문은 브라우저 안에서 처리하며 서버로 보내지 않습니다',
       '구매 후 14일 이내 이유 없이 전액 환불 (영업일 기준 48시간 이내 답변). 환불 시 라이선스 키는 즉시 비활성화됩니다.',
     ],
-    cta: 'Repaginate Pro 구매 ($29 1회성)',
+    cta: 'Pro로 완성하기 · $29',
     keyLabel: '이미 라이선스 키가 있나요?',
     close: '닫기',
   },
   en: {
-    title: 'Repaginate Pro ($29, one-time)',
+    title: 'Editing is free. Pro saves you time.',
     bullets: [
-      'Removes the Repaginate footer mark',
-      'Includes template packs added during v0.x (planned from v0.2, Jan 19)',
+      'Edit documents, typeset with the basic layouts, and export submission-ready PDFs for free.',
+      'With a one-time Pro payment of $29, the January 5 release adds three advanced layouts (Academic, Book, Handout) and removes the footer credit from your PDFs.',
+      'Saved brand kits are being prepared for the same release.',
+      'Merging multiple documents into one volume and batch export are planned for v0.2.',
+      'Free PDFs carry a small "Typeset with Repaginate" credit at the bottom.',
+      'Not a subscription. Pay once, keep using it.',
       'Your text is processed in your browser and is not uploaded.',
       'Full refund within 14 days, no questions asked. Refunded license keys are deactivated immediately.',
     ],
-    cta: 'Get Repaginate Pro ($29 one-time)',
+    cta: 'Finish with Pro · $29',
     keyLabel: 'Already have a license key?',
     close: 'Close',
   },
