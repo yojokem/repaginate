@@ -37,10 +37,132 @@ export const PRESET_BASELINE = {
   },
 } as const;
 
-export function buildTypstPreamble(preset: PresetId, isPro = false, layout?: LayoutPrefs): string {
-  const footer = isPro
-    ? 'none'
-    : 'align(right, text(size: 6.5pt, fill: rgb("#94a3b8"))[Typeset with Repaginate])';
+// 0078 (799 §7 클로드 ②): Pro 프리미엄 판형 3종. 무료 3종(PRESET_BASELINE·골든 G01~G11)은 건드리지 않는다.
+export type ProPresetId = 'academic' | 'book' | 'handout';
+export type AnyPresetId = PresetId | ProPresetId;
+export const PRO_PRESET_IDS: readonly ProPresetId[] = ['academic', 'book', 'handout'];
+
+export const PRO_PRESET_BASELINE = {
+  // 논문·리포트: A4, 넓은 여백, 제목 번호
+  academic: {
+    paper: 'a4',
+    margin: '(top: 25mm, bottom: 25mm, x: 25mm)',
+    size: '11pt',
+    leading: '0.9em',
+    justify: true,
+    fallback: 'report',
+  },
+  // 전자책·에세이: A5, 안쪽/바깥 여백
+  book: {
+    paper: 'a5',
+    margin: '(top: 18mm, bottom: 20mm, inside: 18mm, outside: 14mm)',
+    size: '10pt',
+    leading: '0.85em',
+    justify: true,
+    fallback: 'report',
+  },
+  // 발표 핸드아웃: A4, 큰 제목, 좁은 문단
+  handout: {
+    paper: 'a4',
+    margin: '(top: 15mm, bottom: 15mm, x: 15mm)',
+    size: '11pt',
+    leading: '0.7em',
+    justify: false,
+    fallback: 'outline',
+  },
+} as const satisfies Record<ProPresetId, { fallback: PresetId } & Record<string, unknown>>;
+
+export function isProPresetId(v: unknown): v is ProPresetId {
+  return typeof v === 'string' && (PRO_PRESET_IDS as readonly string[]).includes(v);
+}
+
+/** 게이트 1곳(isPro) 기준: 무료 사용자가 Pro 판형을 요청하면 가장 가까운 무료 판형으로 내린다. */
+export function resolvePreset(id: AnyPresetId, isPro: boolean): AnyPresetId {
+  return isProPresetId(id) && !isPro ? PRO_PRESET_BASELINE[id].fallback : id;
+}
+
+/** 0078: Pro 머리글/바닥글/쪽번호 옵션. isPro가 아니면 전부 무시(무료 출력 불변). */
+export type PageNumbering = 'off' | 'n' | 'n/total';
+export interface HeaderFooterPrefs {
+  header?: string;
+  footerText?: string;
+  numbering?: PageNumbering;
+}
+export const MAX_HF_CHARS = 60;
+
+/** 문자열만, 제어문자·줄바꿈 제거, 앞뒤 공백 제거, 코드포인트 60자 상한. 비면 undefined. */
+export function sanitizeHfText(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  // eslint-disable-next-line no-control-regex
+  const cleaned = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  const out = Array.from(cleaned).slice(0, MAX_HF_CHARS).join('');
+  return out.length > 0 ? out : undefined;
+}
+
+/** Typst 문자열 리터럴: 마크업 해석 없이 글자 그대로 찍힌다. \\ 와 " 만 이스케이프. */
+export function typstString(s: string): string {
+  return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+const NUMBERING_PATTERN: Record<PageNumbering, string> = { off: 'none', n: '"1"', 'n/total': '"1 / 1"' };
+
+function pageChrome(isPro: boolean, hf?: HeaderFooterPrefs): { header: string; footer: string; numbering: string } {
+  const watermark = 'align(right, text(size: 6.5pt, fill: rgb("#94a3b8"))[Typeset with Repaginate])';
+  if (!isPro) return { header: '', footer: watermark, numbering: '"1 / 1"' };
+  const head = sanitizeHfText(hf?.header);
+  const foot = sanitizeHfText(hf?.footerText);
+  const numbering = hf?.numbering && hf.numbering in NUMBERING_PATTERN ? NUMBERING_PATTERN[hf.numbering] : '"1 / 1"';
+  return {
+    header: head ? `, header: align(center, text(size: 8pt, fill: rgb("#64748b"), ${typstString(head)}))` : '',
+    footer: foot ? `align(right, text(size: 7pt, fill: rgb("#64748b"), ${typstString(foot)}))` : 'none',
+    numbering,
+  };
+}
+
+function buildProPreamble(id: ProPresetId, layout: LayoutPrefs | undefined, hf: HeaderFooterPrefs | undefined): string {
+  const baseP = PRO_PRESET_BASELINE[id];
+  const lp = parseLayout(layout);
+  const p = lp
+    ? { ...baseP, margin: `(top: ${lp.marginMm}mm, bottom: ${lp.marginMm}mm, x: ${lp.marginMm}mm)`, size: `${lp.fontPt}pt` }
+    : baseP;
+  const c = pageChrome(true, hf);
+  const base = `
+#set text(lang: "ko", region: "KR", font: ("${PRESET_FONTS.sans}",), size: ${p.size}, cjk-latin-spacing: auto, number-width: "tabular", fill: rgb("#0f172a"))
+#show raw: set text(font: ("${PRESET_FONTS.mono}", "${PRESET_FONTS.sans}"), size: ${RAW_CODE_SIZE})
+#show heading: set block(sticky: true)
+#show raw.where(block: true): block.with(fill: rgb("#f8fafc"), inset: 8pt, radius: 4pt, width: 100%)
+#set page(paper: "${p.paper}", margin: ${p.margin}${c.header}, footer: ${c.footer}, numbering: ${c.numbering})
+#set par(leading: ${p.leading}, justify: ${p.justify})
+`;
+  if (id === 'academic') {
+    return `${base}#set heading(numbering: "1.1")
+#show heading.where(level: 1): set text(size: 14pt, weight: "bold")
+#show heading.where(level: 2): set text(size: 12pt, weight: "semibold")
+`;
+  }
+  if (id === 'book') {
+    return `${base}#set par(first-line-indent: 1em)
+#show heading.where(level: 1): it => { pagebreak(weak: true); block(below: 1.2em, text(size: 16pt, weight: "bold", it.body)) }
+#show heading.where(level: 2): set text(size: 12pt, weight: "semibold")
+`;
+  }
+  return `${base}#set list(indent: 1em, spacing: 0.6em)
+#show heading.where(level: 1): it => block(below: 0.8em, text(size: 20pt, weight: "bold", it.body))
+#show heading.where(level: 2): it => block(above: 1.2em, below: 0.5em, text(size: 14pt, weight: "semibold", fill: rgb("#1e293b"), it.body))
+`;
+}
+
+export function buildTypstPreamble(
+  presetIn: AnyPresetId,
+  isPro = false,
+  layout?: LayoutPrefs,
+  hf?: HeaderFooterPrefs,
+): string {
+  const resolved = resolvePreset(presetIn, isPro);
+  if (isProPresetId(resolved)) return buildProPreamble(resolved, layout, hf);
+  const preset: PresetId = resolved;
+  const chrome = pageChrome(isPro, hf);
+  const footer = chrome.footer;
 
   const baseP = PRESET_BASELINE[preset];
   // 298 #4 P5: 유효한 LayoutPrefs만 여백(4면 동일)·본문 글자 크기를 덮어쓴다. 없으면 골든 기준선 그대로.
@@ -57,7 +179,7 @@ export function buildTypstPreamble(preset: PresetId, isPro = false, layout?: Lay
 `;
 
   const pageCols = p.columns === 2 ? ', columns: 2' : '';
-  const page = `#set page(paper: "a4", margin: ${p.margin}${pageCols}, footer: ${footer}, numbering: "1 / 1")`;
+  const page = `#set page(paper: "a4", margin: ${p.margin}${pageCols}${chrome.header}, footer: ${footer}, numbering: ${chrome.numbering})`;
 
   if (preset === '2col') {
     return `${base}${page}
