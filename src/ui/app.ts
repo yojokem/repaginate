@@ -419,7 +419,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const byteCounter = document.createElement('span');
   const wipeBtn = document.createElement('button');
   wipeBtn.type = 'button';
-  wipeBtn.textContent = '기기 기록 지우기';
+  wipeBtn.textContent = '기록 지우기'; // 0068 · 738: 40px 높이에서 한 줄(6자)
+  wipeBtn.setAttribute('aria-label', '기기 기록 지우기'); // 접근 이름·e2e 이름 불변(보이는 글자 포함)
   footer.append(statusEl, badgeSlot, byteCounter, wipeBtn);
 
   shell.append(header, main, toast, footer);

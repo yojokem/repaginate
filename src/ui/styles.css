@@ -276,8 +276,13 @@ html, body {
   background: var(--accent);
   color: var(--on-accent);
   font-size: 13px;
+  word-break: keep-all; /* 0068 · 741 LOW: 어절 단위 줄바꿈 */
 }
 .rp-toast button {
+  flex-shrink: 0; /* 0068 · 741 LOW: "다시 시도" 세로 4줄 찌그러짐 해소 + 터치 40px */
+  white-space: nowrap;
+  align-self: center;
+  min-height: 40px;
   padding: 4px 10px;
   border: 1px solid var(--on-accent);
   border-radius: 4px;
@@ -566,4 +571,18 @@ html, body {
 @media (max-width: 640px) {
   .rp-outline { top: 8px; left: 8px; max-width: 45%; max-height: 30%; z-index: 1; padding: 6px 8px; font-size: 11px; }
   .rp-format-bar button { min-height: 40px; }
+}
+
+/* 0068 UX-1·UX-2 (731·741·748 §6-1): 640px 이하에서 헤더를 한 줄 가로 스크롤로 접고(PDF 저장은 오른쪽 고정), 헤더·푸터 버튼 터치 40px. 641px 이상 불변 */
+@media (max-width: 640px) {
+  .rp-toolbar { flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; gap: 6px; scrollbar-width: thin; }
+  .rp-toolbar > * { flex: 0 0 auto; }
+  .rp-toolbar > [role="group"] { display: inline-flex; gap: 6px; }
+  .rp-toolbar button { min-height: 40px; white-space: nowrap; }
+  .rp-toolbar button.rp-primary { position: sticky; right: 0; z-index: 1; }
+  .rp-iab-actions button { min-height: 40px; }
+  .rp-footer { height: auto; min-height: 44px; padding: 2px 8px; gap: 8px; }
+  .rp-footer > span[role="status"] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rp-footer button { flex: 0 0 auto; min-height: 40px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
+  .rp-landing-nav-links a { display: inline-flex; align-items: center; min-height: 40px; }
 }
