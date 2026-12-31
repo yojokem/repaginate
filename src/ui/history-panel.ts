@@ -155,10 +155,12 @@ export function createHistoryPanel(
         const back = document.createElement('button');
         back.type = 'button';
         back.textContent = '복원';
+        back.setAttribute('aria-label', `${historyRowText(row, now)} 복원`); // 0098
         back.addEventListener('click', () => void run(() => ctl.restore(row.id)));
         const del = document.createElement('button');
         del.type = 'button';
         del.textContent = '지우기';
+        del.setAttribute('aria-label', `${historyRowText(row, now)} 지우기`); // 0098
         del.addEventListener('click', () => {
           if (opts.confirmRemove && !opts.confirmRemove()) return;
           void run(() => ctl.remove(row.id));
