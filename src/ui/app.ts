@@ -6,6 +6,7 @@ import { exportRpage, importLocalFile, saveFailMessage, type PresetId, type Rpag
 import { loadDraft, saveDraft, wipeAllLocalData } from '../lib/draft-store';
 import { buildTypstPreamble } from '../templates/presets';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
+import { SaveQueue } from '../lib/save-queue';
 import { TypstWorkerClient, type CompileResult } from '../worker/client';
 import { SAMPLE_DOCS } from '../data/samples';
 import {
@@ -101,6 +102,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   let preset: PresetId = '2col';
   let latestPdf: Uint8Array | null = null;
+  const saveQueue = new SaveQueue(); // 0071 · LOW-744-1
   let previewUrl: string | null = null;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let wipeGeneration = 0; // 112-클로드B R2: wipe 클릭 시 증가 → 이전 세대 컴파일 콜백·초안 저장 무시
@@ -509,6 +511,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (scheduledGen !== wipeGeneration) return; // 112-클로드B R2: wipe 이전 세대 컴파일 결과 무시
       setLatestPdf(res.pdf);
       statusEl.textContent = `브라우저 로컬 처리 · ${Math.round(res.elapsedMs)} ms`;
+      if (saveQueue.fresh()) doExportPdf(); // 0071: 조판 중 눌린 저장은 최신 PDF로 1회 실행
       if (!env.isIOS) {
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         previewUrl = URL.createObjectURL(new Blob([res.pdf as BlobPart], { type: 'application/pdf' }));
@@ -520,6 +523,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (status === 'compiling') statusEl.textContent = '조판 중…';
       if (status === 'error') {
         const code = err && err in ERROR_CATALOG ? (err as ErrorCode) : 'SYNTAX_PARSE_ERROR';
+        saveQueue.cancel(); // 0071: 오류 시 보관된 저장 폐기
         setLatestPdf(null, 'error');
         showToast(code);
       }
@@ -557,8 +561,10 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       // 0069: 이미 막혀 있을 때만 이유를 갱신(활성 버튼은 건드리지 않음 · LOW-744-1 잠금은 v0.2)
       if (!latestPdf) setLatestPdf(null, textarea.value.trim() ? 'compiling' : 'empty');
       controller.schedule(fullTypst);
+      saveQueue.markStale(); // 0071: 이 시점부터 들고 있는 PDF는 원문보다 오래됨
     } catch (err) {
       controller.dispose(); // 0067: 오류 직전에 예약된 이전 본문 컴파일이 뒤늦게 latestPdf를 되살리지 않게 한다.
+      saveQueue.cancel();
       setLatestPdf(null, 'error');
       showToast(asErrorCode(err));
     }
@@ -626,6 +632,17 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       return;
     }
     if (!latestPdf) return;
+    // 0071 · LOW-744-1: 조판 대기·진행 중이면 직전 문서 PDF를 새 파일명으로 내보내지 않는다.
+    // iOS·인앱은 공유/새 창에 사용자 제스처가 필요해 대기열 대신 잠시 막고 0069 '조판 중' 이유를 보인다.
+    const req = saveQueue.request(!env.isIOS && !env.isInAppBrowser);
+    if (req === 'queued') {
+      statusEl.textContent = '조판이 끝나면 바로 저장할게요.';
+      return;
+    }
+    if (req === 'blocked') {
+      setLatestPdf(null, 'compiling');
+      return;
+    }
     void exportPdfWithFallback(latestPdf, buildPdfFilename(textarea.value, preset), env);
     trackEvent('pdf_export_done', {
       preset,
@@ -696,6 +713,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       draftTimer = null;
     }
     controller.dispose(); // 대기 중 디바운스·진행 중 컴파일 콜백의 seq 무효화
+    saveQueue.cancel(); // 0071
     workerClient.reset(); // 진행 중 컴파일 즉시 중단(P3: WORKER_RESET으로 watchdog 즉시 정리)
     // 115-클로드B P2: await 전에 편집기를 잠그고 비워 wipe 중 입력 경합을 막는다.
     // 137-클로드 LOW-2: 삭제 실패 시 화면만 비는 상태를 막기 위해 직전 본문을 보관한다.
