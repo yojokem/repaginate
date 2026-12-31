@@ -1,0 +1,80 @@
+// 0099 (875/879 RUNWAY · 925 §5-2): 자유 구역 Zone UI 컨트롤러 (DOM 없음 · 무료 100% · 게이트 없음 · 네트워크 0).
+// - 0090 순수 코어(zones.ts)를 메모리 상태로 묶는다. .rpage 스키마·저장 배선 0, app.ts 배선은 후속 패치.
+// - locked는 사용자가 건 구역 잠금(Pro 잠금 아님). 구역 없는 문서는 편집 차단 0.
+import {
+  addZone,
+  isEditBlocked,
+  rebaseZones,
+  removeZone,
+  setZoneLocked,
+  type DocZones,
+  type ZoneDef,
+  type ZoneKind,
+} from '../lib/zones';
+import type { TextRange } from '../lib/change-tracking';
+
+export const ZONE_MESSAGES = {
+  ADDED: '선택한 부분을 구역으로 묶었어요.',
+  NO_SELECTION: '구역으로 묶을 부분을 먼저 선택해 주세요.',
+  OVERLAP: '이미 구역인 부분과 겹쳐요.',
+  LIMIT: '구역은 더 만들 수 없어요.',
+  INVALID: '이 선택으로는 구역을 만들 수 없어요.',
+  REMOVED: '구역 표시를 풀었어요. 본문은 그대로예요.',
+  LOCKED: '구역을 잠갔어요. 이 부분은 고쳐지지 않아요.',
+  UNLOCKED: '구역 잠금을 풀었어요.',
+  MISSING: '이 구역을 찾을 수 없어요.',
+  BLOCKED: '잠긴 구역이라 고칠 수 없어요. 잠금을 풀면 고칠 수 있어요.',
+} as const;
+
+export interface ZoneController {
+  doc(): DocZones | undefined;
+  add(sel: TextRange, textLength: number, kind?: ZoneKind, label?: string): string;
+  remove(id: string): string;
+  toggleLock(id: string): string;
+  /** 편집 전 확인. 막히면 메시지, 아니면 null */
+  guard(edit: TextRange): string | null;
+  /** 편집 후 오프셋 재계산 */
+  applyEdit(edit: TextRange, insertedLength: number): void;
+  rows(): ZoneDef[];
+}
+
+export function createZoneController(initial?: DocZones, newId: () => string = defaultId): ZoneController {
+  let state = initial;
+  const fail = (r: string): string =>
+    r === 'overlap' ? ZONE_MESSAGES.OVERLAP : r === 'limit' ? ZONE_MESSAGES.LIMIT : r === 'missing' ? ZONE_MESSAGES.MISSING : ZONE_MESSAGES.INVALID;
+  return {
+    doc: () => state,
+    add(sel, textLength, kind = 'block', label) {
+      if (sel.end <= sel.start) return ZONE_MESSAGES.NO_SELECTION;
+      const r = addZone(state, { id: newId(), kind, range: sel, label }, textLength);
+      if (!r.ok) return fail(r.reason);
+      state = r.doc;
+      return ZONE_MESSAGES.ADDED;
+    },
+    remove(id) {
+      const r = removeZone(state, id);
+      if (!r.ok) return fail(r.reason);
+      state = r.doc;
+      return ZONE_MESSAGES.REMOVED;
+    },
+    toggleLock(id) {
+      const z = state?.zones.find((x) => x.id === id);
+      if (!z) return ZONE_MESSAGES.MISSING;
+      const r = setZoneLocked(state, id, !z.locked);
+      if (!r.ok) return fail(r.reason);
+      state = r.doc;
+      return z.locked ? ZONE_MESSAGES.UNLOCKED : ZONE_MESSAGES.LOCKED;
+    },
+    guard: (edit) => (isEditBlocked(state, edit) ? ZONE_MESSAGES.BLOCKED : null),
+    applyEdit(edit, insertedLength) {
+      state = rebaseZones(state, edit, insertedLength);
+    },
+    rows: () => state?.zones ?? [],
+  };
+}
+
+let seq = 0;
+function defaultId(): string {
+  seq += 1;
+  return `z${Date.now().toString(36)}${seq.toString(36)}`;
+}
