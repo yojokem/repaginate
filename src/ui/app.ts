@@ -474,11 +474,17 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     }
   }
 
+  // 0067 · 736 P1: 오류·삭제 뒤 이전 문서 PDF가 새 파일명으로 저장되지 않게 latestPdf와 저장 버튼을 함께 맞춘다.
+  function setLatestPdf(pdf: Uint8Array | null): void {
+    latestPdf = pdf;
+    exportPdfBtn.disabled = pdf === null;
+  }
+
   const controller = new CompileController<CompileResult>(
     (src) => workerClient.compile(src),
     (res) => {
       if (scheduledGen !== wipeGeneration) return; // 112-클로드B R2: wipe 이전 세대 컴파일 결과 무시
-      latestPdf = res.pdf;
+      setLatestPdf(res.pdf);
       statusEl.textContent = `브라우저 로컬 처리 · ${Math.round(res.elapsedMs)} ms`;
       if (!env.isIOS) {
         if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -491,6 +497,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (status === 'compiling') statusEl.textContent = '조판 중…';
       if (status === 'error') {
         const code = err && err in ERROR_CATALOG ? (err as ErrorCode) : 'SYNTAX_PARSE_ERROR';
+        setLatestPdf(null);
         showToast(code);
       }
     },
@@ -526,6 +533,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       scheduledGen = wipeGeneration;
       controller.schedule(fullTypst);
     } catch (err) {
+      controller.dispose(); // 0067: 오류 직전에 예약된 이전 본문 컴파일이 뒤늦게 latestPdf를 되살리지 않게 한다.
+      setLatestPdf(null);
       showToast(asErrorCode(err));
     }
     if (draftTimer) clearTimeout(draftTimer);
@@ -673,7 +682,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       await wipeAllLocalData();
       theme.set('system', false); // 0043: localStorage.clear()가 rp-theme도 지웠으니 화면도 시스템으로
       fileMeta = undefined;
-      latestPdf = null;
+      setLatestPdf(null);
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
         previewUrl = null;
