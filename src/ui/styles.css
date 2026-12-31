@@ -640,6 +640,12 @@ html, body {
 .rp-zones-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--rp-border); }
 .rp-zones-list li span { flex: 1 1 160px; min-width: 0; }
 
+/* 0104 (937 OBS-933-1 · OBS-937-1): display:flex로 사라진 summary 펼침 표시를 글자로 되살리고(닫힘 \25B8 · 펼침 \25BE, Safari 기본 마커는 숨겨 이중 표시 0), 320px에서 패널을 펼쳐도 서식 막대가 눌리지 않게 한다. 무료 · 게이트 없음 */
+.rp-history summary::before, .rp-zones summary::before { content: "\25B8"; margin-right: 6px; }
+.rp-history[open] > summary::before, .rp-zones[open] > summary::before { content: "\25BE"; }
+.rp-history summary::-webkit-details-marker, .rp-zones summary::-webkit-details-marker { display: none; }
+.rp-format-bar { flex-shrink: 0; }
+
 /* 0077 (793-클로드C·794 §5-2): 640px 이하에서 저장 안내를 푸터 첫 줄로 내리고 줄바꿈 허용(말줄임 0). 상태 문구는 basis 0으로 둘째 줄 안에서 줄어든다. 641px 이상 불변 */
 @media (max-width: 640px) {
   .rp-footer { flex-wrap: wrap; row-gap: 2px; }
