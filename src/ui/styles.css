@@ -586,3 +586,7 @@ html, body {
   .rp-footer button { flex: 0 0 auto; min-height: 40px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
   .rp-landing-nav-links a { display: inline-flex; align-items: center; min-height: 40px; }
 }
+
+/* 0069 LOW-744-2 (747): 비활성 PDF 저장 버튼 이유 1줄 · 보조 톤(버튼보다 작게) */
+.rp-save-hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rp-muted); font-size: 11px; }
+.rp-save-hint[hidden] { display: none; }

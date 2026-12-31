@@ -421,7 +421,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   wipeBtn.type = 'button';
   wipeBtn.textContent = '기록 지우기'; // 0068 · 738: 40px 높이에서 한 줄(6자)
   wipeBtn.setAttribute('aria-label', '기기 기록 지우기'); // 접근 이름·e2e 이름 불변(보이는 글자 포함)
-  footer.append(statusEl, badgeSlot, byteCounter, wipeBtn);
+  // 0069 · LOW-744-2 (747-Muse): 저장 버튼이 비활성인 이유를 보이는 1줄로 알리고 aria-describedby로 잇는다(모바일은 hover 없음).
+  const saveHint = document.createElement('span');
+  saveHint.className = 'rp-save-hint';
+  saveHint.id = 'rp-save-hint';
+  saveHint.hidden = true;
+  footer.append(statusEl, saveHint, badgeSlot, byteCounter, wipeBtn);
 
   shell.append(header, main, toast, footer);
   root.appendChild(shell);
@@ -476,10 +481,27 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
 
   // 0067 · 736 P1: 오류·삭제 뒤 이전 문서 PDF가 새 파일명으로 저장되지 않게 latestPdf와 저장 버튼을 함께 맞춘다.
-  function setLatestPdf(pdf: Uint8Array | null): void {
+  type SaveBlock = 'empty' | 'compiling' | 'error';
+  const SAVE_HINT: Record<SaveBlock, string> = {
+    empty: '먼저 본문을 입력하면 PDF를 저장할 수 있어요.',
+    compiling: '조판 중이에요. 끝나면 저장할 수 있어요.',
+    error: '오류를 고치면 다시 저장할 수 있어요.',
+  };
+  function setLatestPdf(pdf: Uint8Array | null, why: SaveBlock = 'empty'): void {
     latestPdf = pdf;
     exportPdfBtn.disabled = pdf === null;
+    // 0069: 저장 가능해지면 힌트·연결 제거, 막히면 상태별 이유로 교체
+    if (pdf) {
+      saveHint.hidden = true;
+      saveHint.textContent = '';
+      exportPdfBtn.removeAttribute('aria-describedby');
+    } else {
+      saveHint.textContent = SAVE_HINT[why];
+      saveHint.hidden = false;
+      exportPdfBtn.setAttribute('aria-describedby', saveHint.id);
+    }
   }
+  setLatestPdf(null); // 0069: 첫 조판 전에는 저장할 PDF가 없으므로 처음부터 비활성 + 이유 표시(클릭 시 무동작이던 것과 결과 동일)
 
   const controller = new CompileController<CompileResult>(
     (src) => workerClient.compile(src),
@@ -498,7 +520,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (status === 'compiling') statusEl.textContent = '조판 중…';
       if (status === 'error') {
         const code = err && err in ERROR_CATALOG ? (err as ErrorCode) : 'SYNTAX_PARSE_ERROR';
-        setLatestPdf(null);
+        setLatestPdf(null, 'error');
         showToast(code);
       }
     },
@@ -532,10 +554,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       const body = markdownToTypst(textarea.value);
       const fullTypst = `${buildTypstPreamble(preset, gate.isPro)}\n${body}`;
       scheduledGen = wipeGeneration;
+      // 0069: 이미 막혀 있을 때만 이유를 갱신(활성 버튼은 건드리지 않음 · LOW-744-1 잠금은 v0.2)
+      if (!latestPdf) setLatestPdf(null, textarea.value.trim() ? 'compiling' : 'empty');
       controller.schedule(fullTypst);
     } catch (err) {
       controller.dispose(); // 0067: 오류 직전에 예약된 이전 본문 컴파일이 뒤늦게 latestPdf를 되살리지 않게 한다.
-      setLatestPdf(null);
+      setLatestPdf(null, 'error');
       showToast(asErrorCode(err));
     }
     if (draftTimer) clearTimeout(draftTimer);
