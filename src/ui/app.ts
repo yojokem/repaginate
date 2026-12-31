@@ -103,6 +103,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   let preset: PresetId = '2col';
   let latestPdf: Uint8Array | null = null;
   const saveQueue = new SaveQueue(); // 0071 · LOW-744-1
+  const SAVE_CANCELLED = '저장을 취소했어요.'; // 0072 · 761-Muse: 대기열 취소 시 "바로 저장할게요" 잔류 방지(Muse 대조 대기)
   let previewUrl: string | null = null;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let wipeGeneration = 0; // 112-클로드B R2: wipe 클릭 시 증가 → 이전 세대 컴파일 콜백·초안 저장 무시
@@ -523,7 +524,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (status === 'compiling') statusEl.textContent = '조판 중…';
       if (status === 'error') {
         const code = err && err in ERROR_CATALOG ? (err as ErrorCode) : 'SYNTAX_PARSE_ERROR';
-        saveQueue.cancel(); // 0071: 오류 시 보관된 저장 폐기
+        if (saveQueue.cancel()) statusEl.textContent = SAVE_CANCELLED; // 0071·0072: 오류 시 보관된 저장 폐기 + 약속 문구 잔류 0
         setLatestPdf(null, 'error');
         showToast(code);
       }
@@ -564,7 +565,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       saveQueue.markStale(); // 0071: 이 시점부터 들고 있는 PDF는 원문보다 오래됨
     } catch (err) {
       controller.dispose(); // 0067: 오류 직전에 예약된 이전 본문 컴파일이 뒤늦게 latestPdf를 되살리지 않게 한다.
-      saveQueue.cancel();
+      if (saveQueue.cancel()) statusEl.textContent = SAVE_CANCELLED; // 0072
       setLatestPdf(null, 'error');
       showToast(asErrorCode(err));
     }

@@ -28,9 +28,12 @@ export class SaveQueue {
     return run;
   }
 
-  /** 오류·삭제·dispose: 보관된 저장을 버린다(이전 문서 PDF를 저장하지 않음). */
-  cancel(): void {
+  /** 오류·삭제·dispose: 보관된 저장을 버린다(이전 문서 PDF를 저장하지 않음).
+   *  0072 · 761-Muse: 보관 중이던 저장을 실제로 버렸으면 true(상태줄 약속 문구를 지워야 함). */
+  cancel(): boolean {
+    const dropped = this.pending;
     this.pending = false;
+    return dropped;
   }
 
   get isPending(): boolean {
