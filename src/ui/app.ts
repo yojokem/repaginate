@@ -491,13 +491,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     compiling: '조판 중이에요. 끝나면 저장할 수 있어요.',
     error: '오류를 고치면 다시 저장할 수 있어요.',
   };
+  const SAVE_READY_NOTE = '저장해도 원문은 바뀌지 않아요. PDF만 새로 만들어요.';
   function setLatestPdf(pdf: Uint8Array | null, why: SaveBlock = 'empty'): void {
     latestPdf = pdf;
     exportPdfBtn.disabled = pdf === null;
     // 0069: 저장 가능해지면 힌트·연결 제거, 막히면 상태별 이유로 교체
     if (pdf) {
-      saveHint.hidden = true;
-      saveHint.textContent = '';
+      // 0076 · 766-Muse 2번: 힌트 3종이 없는 저장 가능 상태에서만 원문 무수정 안내(내보내기는 latestPdf 바이트만 저장)
+      saveHint.textContent = SAVE_READY_NOTE;
+      saveHint.hidden = false;
       exportPdfBtn.removeAttribute('aria-describedby');
     } else {
       saveHint.textContent = SAVE_HINT[why];

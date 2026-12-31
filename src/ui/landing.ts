@@ -32,6 +32,7 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     heroBody:
       '붙여 넣은 원고를 인쇄할 수 있는 문서로 다시 짜는 편집기입니다. 노션이나 메모 앱에서 복사한 내용을 붙여 넣으면 2단 요약, 개조식, 보고서 형식의 PDF로 다시 짜 줍니다. 설치도 로그인도 없고, 원문은 브라우저 안에서 처리합니다.',
     cta: '무료로 바로 조판하기',
+    ctaNote: '가입 없이, 붙여넣으면 쪽 나눔부터 바로 볼 수 있어요.',
     trustLine: '로그인 없이 씁니다. 원문은 서버로 보내지 않습니다.',
     howTitle: '작동 방식',
     howBody:
@@ -281,12 +282,17 @@ export function mountRepaginateLanding(
   heroCta.textContent = copy.cta;
   bindAppNavigation(heroCta, buildAppHrefWithSource({}, srcParam));
   ctaRow.appendChild(heroCta);
+  // 0076 · 766-Muse 1번: 주 CTA 바로 아래 마이크로카피(360px 2줄 이내)
+  const ctaNote = document.createElement('p');
+  ctaNote.className = 'rp-landing-cta-note';
+  ctaNote.dataset.testid = 'landing-cta-note';
+  ctaNote.textContent = copy.ctaNote;
 
   const trust = document.createElement('p');
   trust.className = 'rp-landing-trust';
   trust.textContent = copy.trustLine;
 
-  hero.append(h1, lead, ctaRow, trust);
+  hero.append(h1, lead, ctaRow, ctaNote, trust);
 
   // 3) 작동 방식 (#how — 3열 기능 카드 대신 한 문단 문장 · 182 §4 · 235 C-1-4)
   const how = document.createElement('section');

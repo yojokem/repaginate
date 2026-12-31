@@ -396,6 +396,11 @@ html, body {
   font-weight: 600;
   text-decoration: none;
 }
+.rp-landing-cta-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
 .rp-landing-trust {
   margin: 14px 0 0;
   font-size: 14px;
