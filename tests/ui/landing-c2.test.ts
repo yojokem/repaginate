@@ -143,6 +143,9 @@ describe('AC-3 (182 · 231 · 235 C-1-4 · #476) — 랜딩 카피 v1.1 · 과�
     // #pricing 0074 (737 §5-6 · 748 §5-4 · 769-Muse): v0.1 공개 랜딩에 가격·구매·날짜 미노출
     expect(LANDING_COPY_V1_1.ko.pricingNotice).toBe('지금은 무료로 조판하고 PDF로 저장할 수 있어요.');
     const pricedCopy = [
+      LANDING_COPY_V1_1.ko.pricingFreeTitle,
+      LANDING_COPY_V1_1.ko.pricingFreeDetail,
+      LANDING_COPY_V1_1.en.pricingFree,
       LANDING_COPY_V1_1.ko.pricingNotice,
       LANDING_COPY_V1_1.ko.pricingProTitle,
       LANDING_COPY_V1_1.ko.pricingProDetail,
