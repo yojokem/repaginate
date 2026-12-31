@@ -140,6 +140,14 @@ function newKitId(): string {
 export function createKitStore(primary: KitBackend = idbKitBackend()) {
   const fallback = memoryKitBackend();
   let backend = primary;
+  // 0085 (864 LOW-864-1): 저장·삭제는 읽기-수정-쓰기라 동시에 부르면 하나가 유실된다. 한 줄로 세워 차례로 실행한다.
+  // 앞 작업이 실패해도 다음 작업은 그대로 진행된다.
+  let queue: Promise<unknown> = Promise.resolve();
+  function serial<R>(task: () => Promise<R>): Promise<R> {
+    const run = queue.then(task, task);
+    queue = run.catch(() => undefined);
+    return run;
+  }
   async function readAll(): Promise<BrandKit[]> {
     try {
       return parseKits(await backend.read());
@@ -150,29 +158,35 @@ export function createKitStore(primary: KitBackend = idbKitBackend()) {
   }
   return {
     listKits: readAll,
-    async saveKit(name: unknown, hf: unknown, isPro: boolean): Promise<KitSaveResult> {
-      if (!isPro) return { ok: false, reason: 'NOT_PRO' };
-      const kits = await readAll();
-      const plan = planSaveKit(kits, name, hf, isPro, newKitId(), Date.now());
-      if (!plan.ok) return plan;
-      try {
-        await backend.write(plan.kits);
-      } catch {
-        return { ok: false, reason: 'STORAGE_QUOTA_EXCEEDED' };
-      }
-      return { ok: true, kit: plan.kit };
+    saveKit(name: unknown, hf: unknown, isPro: boolean): Promise<KitSaveResult> {
+      if (!isPro) return Promise.resolve({ ok: false, reason: 'NOT_PRO' });
+      return serial(() => saveNow(name, hf, isPro));
     },
     /** 사용자 조작 삭제만(확인 1회는 UI 몫). 없는 id면 false. */
-    async deleteKit(id: string): Promise<boolean> {
-      const kits = await readAll();
-      const next = kits.filter((k) => k.id !== id);
-      if (next.length === kits.length) return false;
-      try {
-        await backend.write(next);
-        return true;
-      } catch {
-        return false;
-      }
+    deleteKit(id: string): Promise<boolean> {
+      return serial(() => deleteNow(id));
     },
   };
+  async function saveNow(name: unknown, hf: unknown, isPro: boolean): Promise<KitSaveResult> {
+    const kits = await readAll();
+    const plan = planSaveKit(kits, name, hf, isPro, newKitId(), Date.now());
+    if (!plan.ok) return plan;
+    try {
+      await backend.write(plan.kits);
+    } catch {
+      return { ok: false, reason: 'STORAGE_QUOTA_EXCEEDED' };
+    }
+    return { ok: true, kit: plan.kit };
+  }
+  async function deleteNow(id: string): Promise<boolean> {
+    const kits = await readAll();
+    const next = kits.filter((k) => k.id !== id);
+    if (next.length === kits.length) return false;
+    try {
+      await backend.write(next);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
