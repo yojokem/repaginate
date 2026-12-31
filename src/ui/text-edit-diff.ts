@@ -20,5 +20,36 @@ export function diffTextEdit(prev: string, next: string): TextEditDiff | null {
     tail < max - start &&
     prev.charCodeAt(prev.length - 1 - tail) === next.charCodeAt(next.length - 1 - tail)
   ) tail++;
+  // 0105 LOW-938-1: 서러게이트 쌍(이모지 등) 한가운데서 자르지 않는다.
+  const isHi = (c: number) => c >= 0xd800 && c <= 0xdbff;
+  const isLo = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+  if (start > 0 && isHi(prev.charCodeAt(start - 1)) && (isLo(prev.charCodeAt(start)) || isLo(next.charCodeAt(start)))) start--;
+  if (tail > 0 && isLo(prev.charCodeAt(prev.length - tail)) && start < prev.length - tail) {
+    const c = prev.charCodeAt(prev.length - tail - 1);
+    const d = next.charCodeAt(next.length - tail - 1);
+    if (isHi(c) || isHi(d)) tail--;
+  }
   return { edit: { start, end: prev.length - tail }, insertedLength: next.length - tail - start };
+}
+
+/**
+ * 0105 LOW-938-2: 같은 글자가 이어질 때 커서(selectionEnd) 위치로 순수 삽입·삭제 구간을 고른다.
+ * 커서 위치가 같은 결과를 만들 때만 옮기고, 아니면 diffTextEdit 결과 그대로.
+ */
+export function diffTextEditAt(prev: string, next: string, caret: number): TextEditDiff | null {
+  const d = diffTextEdit(prev, next);
+  if (!d || !Number.isInteger(caret)) return d;
+  const del = d.edit.end - d.edit.start;
+  if (del === 0 && d.insertedLength > 0) {
+    const s = caret - d.insertedLength;
+    if (s >= 0 && s !== d.edit.start && next.slice(0, s) === prev.slice(0, s) && next.slice(s + d.insertedLength) === prev.slice(s)) {
+      return { edit: { start: s, end: s }, insertedLength: d.insertedLength };
+    }
+  } else if (d.insertedLength === 0 && del > 0) {
+    const s = caret;
+    if (s >= 0 && s !== d.edit.start && s + del <= prev.length && prev.slice(0, s) === next.slice(0, s) && prev.slice(s + del) === next.slice(s)) {
+      return { edit: { start: s, end: s + del }, insertedLength: 0 };
+    }
+  }
+  return d;
 }
