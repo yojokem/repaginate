@@ -103,6 +103,9 @@ export function createProModal(opts: {
 
   const heading = document.createElement('h2');
   heading.textContent = copy.title;
+  // 0086 (865-클로드C §1): 열 때 첫 포커스를 제목에 둔다. CTA 자동 포커스로 맨 아래까지 스크롤되던 현상 방지
+  heading.tabIndex = -1;
+  heading.autofocus = true;
   const list = document.createElement('ul');
   for (const b of copy.bullets) {
     const li = document.createElement('li');
@@ -113,6 +116,7 @@ export function createProModal(opts: {
   buyLink.href = opts.checkoutUrl ?? POLAR_PRO_CHECKOUT_URL;
   buyLink.target = '_blank';
   buyLink.rel = 'noopener noreferrer';
+  buyLink.className = 'rp-pro-cta';
   buyLink.textContent = copy.cta;
   buyLink.addEventListener('click', () => {
     opts.onCheckoutOpen?.();
@@ -154,7 +158,12 @@ export function createProModal(opts: {
   dialog.append(heading, list, buyLink, keyInput, activateBtn, statusNote, closeBtn);
   document.body.appendChild(dialog);
   return {
-    open: () => dialog.showModal(),
+    open: () => {
+      dialog.showModal();
+      // 0086: 브라우저가 다른 요소로 포커스·스크롤해도 제목과 첫 bullet이 첫 화면에 보이게 한다
+      heading.focus({ preventScroll: true });
+      dialog.scrollTop = 0;
+    },
     close: () => dialog.close(),
     destroy: () => dialog.remove(),
   };
