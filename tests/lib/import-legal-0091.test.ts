@@ -44,6 +44,8 @@ describe('0091 약관·개인정보 문언 정합 가드 (888 §5)', () => {
     expect(terms).not.toMatch(/템플릿 팩|template pack/i);
     expect(terms).toContain('14일');
     expect(terms).toContain('Polar.sh');
+    expect(terms).toContain('USD $29');
+    expect(terms).toContain('14일 이내 이유 없이');
     expect(terms).not.toContain('\u2014');
   });
   it('privacy: functions/e.ts ALLOWED_EVENTS 전부 기재', () => {

@@ -107,6 +107,11 @@ export function createBrandKitController(deps: BrandKitDeps) {
   };
 }
 
+/** 905: 목록을 다시 그린 뒤 되살릴 선택 id. 이전 값이 남아 있으면 그대로, 아니면 첫 항목(없으면 빈 값). */
+export function keepSelectedKitId(prev: string, ids: readonly string[]): string {
+  return ids.includes(prev) ? prev : (ids[0] ?? '');
+}
+
 /** 툴바용 패널. 처음엔 hidden, app.ts가 gate.isPro일 때만 보인다. */
 export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) => void) {
   const ctl = createBrandKitController(deps);
@@ -150,6 +155,7 @@ export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) 
 
   async function refresh(): Promise<void> {
     const kits = await ctl.list();
+    const prev = select.value;
     select.replaceChildren(
       ...kits.map((k) => {
         const o = document.createElement('option');
@@ -158,6 +164,8 @@ export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) 
         return o;
       }),
     );
+    // 905: 이름 변경·복제·삭제 뒤에도 고른 키트를 그대로 둔다(없어졌으면 첫 항목).
+    select.value = keepSelectedKitId(prev, kits.map((k) => k.id));
     applyBtn.disabled = delBtn.disabled = renameBtn.disabled = dupBtn.disabled = kits.length === 0;
   }
   const report = (msg: string) => {
