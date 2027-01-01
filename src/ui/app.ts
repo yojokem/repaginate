@@ -31,6 +31,7 @@ import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pr
 import { createBrandKitPanel } from './brand-kit-panel';
 import { createMergePanel, downloadRpageJson } from './merge-panel';
 import { createLayoutPanel } from './layout-panel';
+import { createPreflightPanel } from './preflight';
 import { createKitStore } from '../lib/brand-kit';
 import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
 import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
@@ -659,6 +660,37 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   findBtn.addEventListener('click', () => (findPanel.isOpen() ? findPanel.close() : findPanel.open()));
   formatBar.insertBefore(findBtn, helpBtn);
   editorCol.insertBefore(findPanel.el, textarea); // 0142
+  // 0143: 원고 점검 패널(1043 P1 프리플라이트). 무료 100% · 게이트 없음 · .rpage 저장 0. 고침은 잠긴 구역을 건너뛰고 구역·검토 위치를 함께 옮긴다.
+  const preflightPanel = createPreflightPanel({
+    getText: () => textarea.value,
+    isLocked: (r) => zoneCtl.guard(r) !== null,
+    applyEdit: (e) => {
+      const r = { start: e.start, end: e.end };
+      if (zoneCtl.guard(r)) return false;
+      const v = textarea.value;
+      textarea.value = v.slice(0, e.start) + e.insert + v.slice(e.end);
+      zoneCtl.applyEdit(r, e.insert.length);
+      reviewCtl.applyEdit(r, e.insert.length);
+      zoneText = textarea.value;
+      reviewText = textarea.value;
+      return true;
+    },
+    done: () => {
+      userInteracted = true;
+      zonePanel.refresh();
+      reviewPanel.refresh();
+      triggerCompile();
+    },
+    jump: (at) => {
+      textarea.focus();
+      const end = textarea.value.indexOf('\n', at);
+      textarea.setSelectionRange(at, end < 0 ? textarea.value.length : end);
+    },
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+  });
+  editorCol.append(preflightPanel.el); // 0143
   let outlineItems: ReturnType<typeof buildOutlinePanel>['items'] = [];
   // 0013h LOW-386-2: PDF iframe 안으로는 이동 불가 → 편집기 제목 줄로 이동(주소창 #은 건드리지 않음, 핸드오프 재해석 0).
   outlineList.addEventListener('click', (ev) => {

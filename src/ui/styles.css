@@ -677,6 +677,17 @@ html, body {
 .rp-layout-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
 .rp-layout select { box-sizing: border-box; min-height: 40px; padding: 0 8px; }
 
+/* 0143: 원고 점검 패널(1043 P1 프리플라이트). rp-layout 동형: 40px 터치 타깃 · keep-all · 행 flex-wrap. 무료 · 게이트 없음 */
+.rp-preflight { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; flex-shrink: 0; }
+.rp-preflight summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
+.rp-preflight summary::before { content: "\25B8"; margin-right: 6px; }
+.rp-preflight[open] > summary::before { content: "\25BE"; }
+.rp-preflight summary::-webkit-details-marker { display: none; }
+.rp-preflight-list { list-style: none; margin: 0; padding: 0; }
+.rp-preflight-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+.rp-preflight-btn { box-sizing: border-box; min-height: 40px; padding: 0 10px; }
+.rp-preflight-status { margin: 0 0 6px; }
+
 /* 0104 (937 OBS-933-1 · OBS-937-1): display:flex로 사라진 summary 펼침 표시를 글자로 되살리고(닫힘 \25B8 · 펼침 \25BE, Safari 기본 마커는 숨겨 이중 표시 0), 320px에서 패널을 펼쳐도 서식 막대가 눌리지 않게 한다. 무료 · 게이트 없음 */
 .rp-history summary::before, .rp-zones summary::before { content: "\25B8"; margin-right: 6px; }
 .rp-history[open] > summary::before, .rp-zones[open] > summary::before { content: "\25BE"; }
