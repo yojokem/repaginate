@@ -120,6 +120,7 @@ export function createZonePanel(
   hint.id = `rp-zones-hint-${++hintSeq}`;
   hint.textContent = ZONE_MESSAGES.EMPTY_HINT;
   addBtn.setAttribute('aria-describedby', hint.id); // 0119: 구역이 생기면 0116이 글자를 비워 설명도 비워진다.
+  status.id = `rp-zones-status-${hintSeq}`; // 0122: 풀기 확인을 기다리는 버튼이 상태줄 안내를 설명으로 가리킨다.
   el.append(summary, addBtn, status, list, hint);
 
   // 0102 (LOW-931-1): 잠긴 구역의 구역 풀기는 패널 안에서 한 번 더 눌러 확인한다(대화상자 없음).
@@ -159,6 +160,7 @@ export function createZonePanel(
       rmBtn.textContent = pendingRemove === z.id ? '한 번 더 눌러 풀기' : '구역 풀기';
       rmBtn.setAttribute('aria-label', `${zoneRowText(z)} ${rmBtn.textContent}`);
       rmBtn.setAttribute('data-zone-key', `${z.id}:rm`);
+      if (pendingRemove === z.id) rmBtn.setAttribute('aria-describedby', status.id); // 0122
       rmBtn.addEventListener('click', () => {
         if (z.locked && pendingRemove !== z.id) {
           pendingRemove = z.id;
