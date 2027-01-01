@@ -109,7 +109,9 @@ export function createHistoryController(deps: HistoryDeps): HistoryController {
 // 0097: 버전 기록 패널 DOM (무료 100% · 게이트 없음 · 네트워크 0). 접힌 <details> 1줄, 글자는 textContent만 쓴다.
 export function historyRowText(row: HistoryRow, now: number): string {
   const mins = Math.max(0, Math.floor((now - row.createdAt) / 60_000));
-  const when = mins < 1 ? '방금' : mins < 60 ? `${mins}분 전` : `${Math.floor(mins / 60)}시간 전`;
+  const hours = Math.floor(mins / 60);
+  // 0130: 24시간부터는 'N일 전' (48시간 전 → 2일 전).
+  const when = mins < 1 ? '방금' : mins < 60 ? `${mins}분 전` : hours < 24 ? `${hours}시간 전` : `${Math.floor(hours / 24)}일 전`;
   const name = row.label ? `${row.label} · ` : '';
   return `${name}${when} · +${row.added} -${row.removed}줄`;
 }
