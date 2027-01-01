@@ -70,13 +70,15 @@ describe('0093 review controller', () => {
     expect(ctl.accept('b')).toBe(REVIEW_MESSAGES.ACCEPTED);
     expect(t).toBe('Hello small world');
   });
-  it('boundary: no gate, no network, not wired, change-tracking stays type-only', () => {
+  it('boundary: no gate, no network, wired only through review-panel (0137), change-tracking stays type-only', () => {
     for (const f of ['src/lib/review-changes.ts', 'src/ui/review-panel.ts']) {
       const s = readFileSync(f, 'utf8');
       expect(s).not.toMatch(/isPro|resolveFeatureGate|fetch\(|localStorage|indexedDB|innerHTML|contentEditable|readOnly/);
     }
     expect(readFileSync('src/lib/review-changes.ts', 'utf8')).toMatch(/import type \{[^}]+\} from '\.\/change-tracking'/);
-    expect(readFileSync('src/ui/app.ts', 'utf8')).not.toMatch(/review-panel|review-changes/);
+    // 0137: app.ts는 review-panel만 거쳐 배선하고 review-changes를 직접 import하지 않는다.
+    expect(readFileSync('src/ui/app.ts', 'utf8')).toMatch(/from '\.\/review-panel'/);
+    expect(readFileSync('src/ui/app.ts', 'utf8')).not.toMatch(/review-changes/);
     expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toContain('ENABLE_PRO_UI = false');
   });
 });

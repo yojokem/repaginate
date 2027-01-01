@@ -24,7 +24,7 @@ describe('0105 zone panel app wiring (free, no gate, no .rpage zones)', () => {
   it('app.ts wires one controller, guards input and paste, resets on whole-text swaps', () => {
     const app = readFileSync('src/ui/app.ts', 'utf8');
     expect(app.match(/createZoneController\(/g)?.length).toBe(1);
-    expect(app).toContain('editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el);');
+    expect(app).toContain('editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el, reviewPanel.el); // 0137');
     expect(app).toContain('    if (zoneCtl.guard(d.edit)) {\n      textarea.value = zoneText;');
     expect(app.match(/if \(!syncZonesAfterInput\(\)\) return;/g)?.length).toBe(2);
     expect(app.match(/resetZones\(\); \/\/ 0105/g)?.length).toBeGreaterThanOrEqual(8);

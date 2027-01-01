@@ -41,7 +41,8 @@ import { createThemeToggle } from './theme-toggle';
 import { applyEditTo, isShownWithin } from './dom-edit';
 import { createHistoryController, createHistoryPanel } from './history-panel';
 import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-panel';
-import { diffTextEditAt } from './text-edit-diff';
+import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
+import { createReviewController, createReviewPanel } from './review-panel';
 import { idbHistoryStorage } from '../lib/version-history-idb';
 
 const ENCODER = new TextEncoder();
@@ -466,6 +467,38 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     },
   });
   let zoneText = textarea.value;
+  // 0137: 변경 검토 패널 배선(0093 컨트롤러 + 0131). 무료 100% · 게이트 없음 · .rpage 저장 0(메모리만).
+  // 체크를 켜면 붙여넣기가 검토 항목으로 올라가고, 되돌리기는 붙여넣기 전 글로 바꾼다. 잠긴 구역을 건드리면 되돌리지 않는다.
+  let reviewText = textarea.value;
+  const reviewCtl = createReviewController({
+    getText: () => textarea.value,
+    canSetText: (next) => {
+      const d = diffTextEdit(textarea.value, next);
+      return !d || !zoneCtl.guard(d.edit);
+    },
+    setText: (next) => {
+      userInteracted = true;
+      textarea.value = next;
+      reviewText = next; // 컨트롤러가 이미 항목 위치를 옮겼다.
+      syncZonesAfterInput();
+      triggerCompile();
+    },
+  });
+  const reviewPanel = createReviewPanel(reviewCtl, {
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+  });
+  /** 사용자 입력 뒤 검토 항목 위치를 맞춘다. */
+  const syncReviewAfterInput = (): void => {
+    const next = textarea.value;
+    const d = diffTextEditAt(reviewText, next, textarea.selectionEnd ?? next.length);
+    reviewText = next;
+    if (!d || reviewCtl.pending().length === 0) return;
+    reviewCtl.applyEdit(d.edit, d.insertedLength);
+    reviewPanel.refresh();
+  };
+  let reviewSeq = 0;
   /** 사용자 입력 뒤 호출. 잠긴 구역이면 되돌리고 false. */
   const syncZonesAfterInput = (): boolean => {
     const next = textarea.value;
@@ -491,6 +524,9 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     for (const z of zoneCtl.rows()) zoneCtl.remove(z.id);
     zoneText = textarea.value;
     zonePanel.refresh();
+    reviewCtl.clear(); // 0137: 본문 통째 교체면 검토 목록도 비운다.
+    reviewText = textarea.value;
+    reviewPanel.refresh();
   };
   // 0111: 여백·글자 패널(878 무료 컨트롤). 무료 100% · 게이트 없음. 기존 fileLayout을 바꿔 조판·.rpage 저장에 그대로 싣는다.
   const layoutPanel = createLayoutPanel({
@@ -503,7 +539,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       statusEl.textContent = msg;
     },
   });
-  editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el);
+  editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el, reviewPanel.el); // 0137
   editorCol.append(layoutPanel.el); // 0111
   main.append(editorCol, previewWrap, helpOverlay);
 
@@ -808,15 +844,32 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     e.preventDefault();
     userInteracted = true;
     const cleaned = cleanPastedText(pasted); // 0013c: 붙여넣은 조각만 정리(편집기 전체 재정리 0)
-    const next = insertTextAtSelection(
-      textarea.value,
-      textarea.selectionStart ?? textarea.value.length,
-      textarea.selectionEnd ?? textarea.value.length,
-      cleaned.markdown,
-    );
+    const before = textarea.value;
+    const selStart = textarea.selectionStart ?? before.length;
+    const selEnd = textarea.selectionEnd ?? before.length;
+    const next = insertTextAtSelection(before, selStart, selEnd, cleaned.markdown);
     textarea.value = next.value;
     textarea.setSelectionRange(next.cursor, next.cursor);
     if (!syncZonesAfterInput()) return; // 0105
+    syncReviewAfterInput(); // 0137
+    if (reviewPanel.tracking()) {
+      // 0137: 붙여넣은 구간을 검토 항목으로 올린다(되돌리면 붙여넣기 전 글로).
+      const d = diffTextEdit(before, next.value);
+      if (d) {
+        const msg = reviewCtl.add({
+          id: `paste-${++reviewSeq}`,
+          actor: { actorId: 'paste', actorType: 'human', color: 'accent', label: '붙여넣기' },
+          range: { start: d.edit.start, end: d.edit.start + d.insertedLength },
+          kind: d.edit.end > d.edit.start ? 'replace' : 'insert',
+          source: 'paste',
+          at: Date.now(),
+          removed: before.slice(d.edit.start, d.edit.end),
+          inserted: next.value.slice(d.edit.start, d.edit.start + d.insertedLength),
+        });
+        statusEl.textContent = msg ?? reviewCtl.status();
+        reviewPanel.refresh();
+      }
+    }
     if (!pasteInputTracked && textarea.value.trim().length > 0) {
       pasteInputTracked = true;
       trackEvent('paste_input', { src: sourceChannel });
@@ -827,6 +880,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   textarea.addEventListener('input', () => {
     if (!syncZonesAfterInput()) return; // 0105: 잠긴 구역 입력은 되돌리고 컴파일 0
+    syncReviewAfterInput(); // 0137
     userInteracted = true;
     if (!pasteInputTracked && textarea.value.trim().length > 0) {
       pasteInputTracked = true;
