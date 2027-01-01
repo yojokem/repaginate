@@ -4,7 +4,7 @@
 import type { ErrorCode } from '../lib/errors';
 import type { DocImportResult } from '../lib/doc-import/types';
 
-export const OFFICE_IMPORT_EXTS = ['.hwpx', '.pptx', '.hwp'] as const;
+export const OFFICE_IMPORT_EXTS = ['.hwpx', '.pptx', '.hwp', '.docx'] as const; // 0154 .docx
 
 export const OFFICE_IMPORT_MESSAGES = {
   READING: '문서를 읽는 중입니다.',

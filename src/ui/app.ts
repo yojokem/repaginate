@@ -255,7 +255,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp'; // 0139·0140
+  fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154
   fileInput.hidden = true;
   const openBtn = document.createElement('button');
   openBtn.type = 'button';

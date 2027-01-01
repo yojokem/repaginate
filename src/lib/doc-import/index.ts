@@ -13,6 +13,7 @@ import {
 import { inspectAndOpenZip } from './zip-guard';
 import { parseHwpxArchive } from './hwpx-parser';
 import { assertSafePptxOptions, parsePptxArchive } from './pptx-parser';
+import { parseDocxArchive } from './docx-parser'; // 0154
 
 export {
   DOC_IMPORT_LIMITS,
@@ -175,6 +176,17 @@ export async function parseLocalOfficeDocument(
       const zip = inspectAndOpenZip(bytes, limits);
       const parsed = await parsePptxArchive(zip, options);
       format = 'pptx';
+      markdown = parsed.markdown;
+      sectionCount = parsed.sectionCount;
+      externalRelCount = parsed.externalRelCount;
+    } else if (ext === '.docx') {
+      // 0154: 확장자(.docx) + 매직 바이트(PK\x03\x04) 동시 일치 필수 (암호화 OLE2 래퍼 D0CF11E0 자동 거부)
+      if (!startsWithMagic(bytes, PK_LOCAL_MAGIC)) {
+        throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-10');
+      }
+      const zip = inspectAndOpenZip(bytes, limits);
+      const parsed = await parseDocxArchive(zip, options);
+      format = 'docx';
       markdown = parsed.markdown;
       sectionCount = parsed.sectionCount;
       externalRelCount = parsed.externalRelCount;

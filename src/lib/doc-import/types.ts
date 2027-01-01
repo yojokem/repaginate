@@ -47,7 +47,7 @@ export type DocImportLimits = {
   maxCfbStreamBytes: number;
 };
 
-export type SupportedDocFormat = 'hwpx' | 'pptx' | 'hwp';
+export type SupportedDocFormat = 'hwpx' | 'pptx' | 'hwp' | 'docx'; // 0154
 
 export type SecurityGateId =
   | 'S-1'
