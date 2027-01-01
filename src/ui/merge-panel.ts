@@ -42,6 +42,16 @@ export function mergeReportMessage(addMsg: string, tooBig: number): string {
   return addMsg ? `${addMsg} ${big}` : big;
 }
 
+/** 0153 (1092 §5 (A) · LOW-1093-2): 너무 큰 파일만 골라 읽을 원고가 없어도, 비 Pro면 NOT_PRO를 먼저 알린다. */
+export function mergeAddMessage(
+  inputs: readonly MergeInput[],
+  isPro: boolean,
+  add: (inputs: readonly MergeInput[]) => string,
+): string {
+  if (inputs.length) return add(inputs);
+  return isPro ? '' : MERGE_MESSAGES.NOT_PRO;
+}
+
 /** 0145 (1055 §4-1 ②): 읽기 전 크기 선검사. 1권 합계 상한보다 큰 파일은 text()로 메모리에 올리지 않는다. */
 export async function readMergeInputs(
   files: readonly { name: string; size: number; text: () => Promise<string> }[],
@@ -218,7 +228,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
     if (files.length === 0) return;
     void readMergeInputs(files)
       .then(({ inputs, tooBig }) => {
-        const msg = inputs.length ? ctl.add(inputs) : '';
+        const msg = mergeAddMessage(inputs, deps.getIsPro(), ctl.add);
         report(mergeReportMessage(msg, tooBig));
       })
       .catch(() => report(MERGE_MESSAGES.READ_FAIL))
