@@ -1,6 +1,8 @@
 // 0143 (1043 §4 P1 프리플라이트 · 1053 §8-1 A): 원고 점검 + 원클릭 고치기. 무료 100% · 게이트 없음 · 네트워크 0 · 저장소 0 · .rpage 스키마 0.
 // - 조판 전에 원고에서 흔한 문제를 찾는다: 빈 줄 과다(빈 쪽·큰 공백), 줄 끝 공백, 보이지 않는 특수 공백, '#' 뒤 띄어쓰기 없는 제목,
 //   PDF·메신저에서 붙여넣어 문장 중간에 끊긴 한글 줄, 본문 없는 제목. 앞의 다섯 가지는 한 번에 고칠 수 있다.
+// - 0155 (1043 P1 프리플라이트 확장): 닫히지 않은 코드 블록(뒤 본문 전체가 코드로 찍힘, 원클릭으로 끝에 닫는 줄 추가),
+//   제목 단계 건너뜀(# 다음 바로 ###, 목차·번호가 어긋남, 보기만).
 // - 모든 정규식은 중첩 수량자 없이 한 줄·한 글자 단위로만 돈다(ReDoS 없음). 잠긴 구역에 걸린 고침은 건너뛰고 세어 알린다.
 
 export interface PreflightEdit {
@@ -9,7 +11,15 @@ export interface PreflightEdit {
   insert: string;
 }
 
-export type PreflightId = 'blank-run' | 'trailing-space' | 'odd-space' | 'heading-space' | 'hard-wrap' | 'empty-section';
+export type PreflightId =
+  | 'blank-run'
+  | 'trailing-space'
+  | 'odd-space'
+  | 'heading-space'
+  | 'hard-wrap'
+  | 'empty-section'
+  | 'open-fence'
+  | 'heading-skip';
 
 export interface PreflightIssue {
   id: PreflightId;
@@ -28,6 +38,8 @@ export const PREFLIGHT_LABELS: Record<PreflightId, string> = {
   'heading-space': "'#' 뒤에 띄어쓰기가 없어 제목이 안 되는 줄",
   'hard-wrap': '문장 중간에서 끊긴 한글 줄',
   'empty-section': '본문 없이 바로 다음 제목이 오는 제목',
+  'open-fence': '닫히지 않은 코드 블록(뒤 본문이 모두 코드로 찍혀요)',
+  'heading-skip': '단계를 건너뛴 제목(예: # 다음 바로 ###)',
 };
 
 export const PREFLIGHT_MESSAGES = {
@@ -69,8 +81,11 @@ export function runPreflight(text: string): PreflightIssue[] {
     'heading-space': [],
     'hard-wrap': [],
     'empty-section': [],
+    'open-fence': [],
+    'heading-skip': [],
   };
   let fence = false;
+  let fenceMarker = '```';
   let blankRunStart = -1;
   let blankCount = 0;
   let lastHeading: { level: number; at: number } | null = null;
@@ -90,7 +105,10 @@ export function runPreflight(text: string): PreflightIssue[] {
   for (let i = 0; i < lines.length; i++) {
     const { start, text: t } = lines[i];
     const isFence = t.startsWith('```') || t.startsWith('~~~');
-    if (isFence) fence = !fence;
+    if (isFence) {
+      if (!fence) fenceMarker = t.slice(0, 3);
+      fence = !fence;
+    }
     const blank = t.trim() === '';
     if (blank && !fence) {
       if (blankRunStart < 0) blankRunStart = i;
@@ -126,6 +144,9 @@ export function runPreflight(text: string): PreflightIssue[] {
     const h = HEADING.exec(t) ?? (hs ? [hs[0], hs[1]] : null);
     if (h) {
       const level = h[1].length;
+      if (lastHeading && level > lastHeading.level + 1) {
+        found['heading-skip'].push({ start, end: start, insert: '' });
+      }
       if (lastHeading && !bodySinceHeading && level <= lastHeading.level) {
         found['empty-section'].push({ start: lastHeading.at, end: lastHeading.at, insert: '' });
       }
@@ -151,11 +172,26 @@ export function runPreflight(text: string): PreflightIssue[] {
     }
   }
   closeBlankRun(lines.length);
+  // 0155: 글 끝까지 닫히지 않은 코드 블록 -> 끝에 여는 줄과 같은 표시(``` 또는 ~~~)로 닫는 줄을 붙인다.
+  if (fence) {
+    const end = text.length;
+    found['open-fence'].push({ start: end, end, insert: (text.endsWith('\n') ? '' : '\n') + fenceMarker });
+  }
   if (lastHeading && !bodySinceHeading) {
     found['empty-section'].push({ start: lastHeading.at, end: lastHeading.at, insert: '' });
   }
 
-  const order: PreflightId[] = ['blank-run', 'trailing-space', 'odd-space', 'heading-space', 'hard-wrap', 'empty-section'];
+  const order: PreflightId[] = [
+    'open-fence',
+    'blank-run',
+    'trailing-space',
+    'odd-space',
+    'heading-space',
+    'hard-wrap',
+    'empty-section',
+    'heading-skip',
+  ];
+  const reportOnly = (id: PreflightId): boolean => id === 'empty-section' || id === 'heading-skip';
   const issues: PreflightIssue[] = [];
   for (const id of order) {
     const edits = found[id];
@@ -165,8 +201,8 @@ export function runPreflight(text: string): PreflightIssue[] {
       label: PREFLIGHT_LABELS[id],
       count: edits.length,
       first: edits[0].start,
-      fixable: id !== 'empty-section',
-      edits: id === 'empty-section' ? [] : edits,
+      fixable: !reportOnly(id),
+      edits: reportOnly(id) ? [] : edits,
     });
   }
   return issues;
