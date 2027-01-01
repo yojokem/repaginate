@@ -135,8 +135,9 @@ export function createZonePanel(
       lockBtn.addEventListener('click', () => say(ctl.toggleLock(z.id)));
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
-      rmBtn.textContent = '구역 풀기';
-      rmBtn.setAttribute('aria-label', `${zoneRowText(z)} 구역 풀기`);
+      // 0109: 잠긴 구역의 풀기 확인을 기다리는 동안 버튼 글자로도 알린다(상태줄만 보지 않아도 된다).
+      rmBtn.textContent = pendingRemove === z.id ? '한 번 더 눌러 풀기' : '구역 풀기';
+      rmBtn.setAttribute('aria-label', `${zoneRowText(z)} ${rmBtn.textContent}`);
       rmBtn.setAttribute('data-zone-key', `${z.id}:rm`);
       rmBtn.addEventListener('click', () => {
         if (z.locked && pendingRemove !== z.id) {
