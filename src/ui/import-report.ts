@@ -73,7 +73,7 @@ export function countMarkdown(md: string): ImportCounts {
 }
 
 /** 서술형 종결어미(0146-2, OBS-1065-1·MED-1072-1). '…다'는 모두 제외, '요'는 정해진 앞글자만 제외해 '개요'·'필요' 통과. */
-const SENTENCE_END = /(?:다|[아어여해에예지죠려워와봐세게네래데까]요|[함음됨임])\.?$/;
+const SENTENCE_END = /(?:다|[아어여해에예지죠려워와봐세게네래데까돼줘나군든대고셔]요|[함음됨임])\.?$/;
 
 /** 제목 줄이 몇 단계인지(# 개수). 후보가 아니면 0. */
 export function headingLevelOf(line: string): number {
