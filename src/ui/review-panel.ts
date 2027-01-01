@@ -64,10 +64,12 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     },
     rejectAll() {
       if (items.length === 0) return REVIEW_MESSAGES.EMPTY;
-      const r = resolveAll(deps.getText(), items, 'reject');
-      deps.setText(r.text);
+      const before = deps.getText();
+      const r = resolveAll(before, items, 'reject');
+      if (r.text !== before) deps.setText(r.text);
       items = r.items;
-      return REVIEW_MESSAGES.ALL_REJECTED;
+      // 0131: 어긋난 항목이 남으면 '모두 되돌렸어요'라고 하지 않는다 (기존 STALE 문구 재사용).
+      return items.length > 0 ? REVIEW_MESSAGES.STALE : REVIEW_MESSAGES.ALL_REJECTED;
     },
     pending: () => items.slice(),
     cursors: () => cursorPoints(items),
