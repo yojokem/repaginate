@@ -43,6 +43,7 @@ import { applyEditTo, isShownWithin } from './dom-edit';
 import { createHistoryController, createHistoryPanel } from './history-panel';
 import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-panel';
 import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
+import { createFindPanel, createFindReplaceController } from './find-replace'; // 0142
 import { createReviewController, createReviewPanel } from './review-panel';
 import { idbHistoryStorage } from '../lib/version-history-idb';
 import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
@@ -610,6 +611,51 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     },
   });
   editorCol.append(hfPanel.el); // 0112
+  // 0142: 찾기·바꾸기(1043 P0-3). 무료 100% · 게이트 없음 · .rpage 저장 0. 잠긴 구역 안 일치는 건너뛰고, 바꾼 자리마다 구역·검토 위치를 옮긴다.
+  const findCtl = createFindReplaceController({
+    getText: () => textarea.value,
+    isLocked: (r) => zoneCtl.guard(r) !== null,
+    applyEdit: (r, insert) => {
+      if (zoneCtl.guard(r) !== null) return false;
+      const v = textarea.value;
+      const next = v.slice(0, r.start) + insert + v.slice(r.end);
+      userInteracted = true;
+      textarea.value = next;
+      if (zoneCtl.rows().length > 0) zoneCtl.applyEdit(r, insert.length);
+      zoneText = next;
+      if (reviewCtl.pending().length > 0) reviewCtl.applyEdit(r, insert.length);
+      reviewText = next;
+      return true;
+    },
+    select: (r) => {
+      const back = document.activeElement;
+      textarea.focus();
+      textarea.setSelectionRange(r.start, r.end);
+      if (back instanceof HTMLElement && findPanel.el.contains(back)) back.focus();
+    },
+    done: () => {
+      zonePanel.refresh();
+      reviewPanel.refresh();
+      triggerCompile();
+    },
+  });
+  const findPanel = createFindPanel(findCtl, {
+    getSelection: () => ({ start: textarea.selectionStart ?? 0, end: textarea.selectionEnd ?? 0 }),
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+    onClose: () => textarea.focus(),
+  });
+  const findBtn = document.createElement('button');
+  findBtn.type = 'button';
+  findBtn.className = 'rp-format-find';
+  findBtn.textContent = '찾기';
+  findBtn.setAttribute('aria-label', '찾기·바꾸기');
+  findBtn.title = '찾기·바꾸기 (Ctrl/⌘+F)';
+  findBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+  findBtn.addEventListener('click', () => (findPanel.isOpen() ? findPanel.close() : findPanel.open()));
+  formatBar.insertBefore(findBtn, helpBtn);
+  editorCol.insertBefore(findPanel.el, textarea); // 0142
   let outlineItems: ReturnType<typeof buildOutlinePanel>['items'] = [];
   // 0013h LOW-386-2: PDF iframe 안으로는 이동 불가 → 편집기 제목 줄로 이동(주소창 #은 건드리지 않음, 핸드오프 재해석 0).
   outlineList.addEventListener('click', (ev) => {
@@ -933,6 +979,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       trackEvent('paste_input', { src: sourceChannel }); // #307 퍼널: 최초 입력·붙여넣기 1회만
     }
     triggerCompile();
+    findPanel.refresh(); // 0142: 입력 뒤 N/M 다시 세기
   });
   exportPdfBtn.addEventListener('click', doExportPdf);
   inAppExternalBtn.addEventListener('click', () => {
@@ -1054,6 +1101,9 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     if (fmt) {
       e.preventDefault();
       runFormat(fmt);
+    } else if (mod && !e.altKey && e.key.toLowerCase() === 'f' && (e.target === textarea || findPanel.el.contains(e.target as Node))) {
+      e.preventDefault(); // 0142: 편집 영역·찾기 패널 안에서만 가로챈다(그 밖은 브라우저 찾기 그대로)
+      findPanel.open();
     } else if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
       doExportPdf();

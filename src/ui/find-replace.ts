@@ -1,0 +1,413 @@
+// 0142: 찾기·바꾸기(1043 P0-3). 정규식 · 대소문자 · 선택 영역만 · N/M 표시 · 잠긴 구역 건너뛰기 · 1스텝 되돌리기.
+// 무료 100% · 게이트 없음 · .rpage 저장 0 · textContent만 사용.
+export const FIND_MESSAGES = {
+  EMPTY_QUERY: '찾을 말을 적어 주세요.',
+  NONE: '찾는 말이 없어요.',
+  BAD_REGEX: '정규식을 읽을 수 없어요. 식을 확인해 주세요.',
+  LOCKED: '잠긴 구역 안이라 바꾸지 않았어요.',
+  STALE: '본문이 바뀌어 되돌릴 수 없어요.',
+  NO_UNDO: '되돌릴 바꾸기가 없어요.',
+  UNDONE: '바꾸기를 되돌렸어요.',
+  TOO_MANY: '찾은 곳이 너무 많아 앞 5,000곳만 다뤄요.',
+} as const;
+
+export const MAX_MATCHES = 5000;
+
+export interface FindOptions {
+  regex?: boolean;
+  caseSensitive?: boolean;
+  /** 이 구간 안에 완전히 든 곳만 찾는다. */
+  scope?: { start: number; end: number } | null;
+}
+
+export interface FindMatch {
+  start: number;
+  end: number;
+  /** 정규식 캡처(0 = 전체). 리터럴이면 [전체]. */
+  groups: (string | undefined)[];
+  named?: Record<string, string | undefined>;
+}
+
+export type FindResult = { ok: true; matches: FindMatch[]; capped: boolean } | { ok: false; error: string };
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function findMatches(text: string, query: string, opts: FindOptions = {}): FindResult {
+  if (query === '') return { ok: false, error: FIND_MESSAGES.EMPTY_QUERY };
+  let re: RegExp;
+  try {
+    re = new RegExp(opts.regex ? query : escapeRegex(query), opts.caseSensitive ? 'gmu' : 'gimu');
+  } catch {
+    return { ok: false, error: FIND_MESSAGES.BAD_REGEX };
+  }
+  const lo = opts.scope ? Math.max(0, opts.scope.start) : 0;
+  const hi = opts.scope ? Math.min(text.length, opts.scope.end) : text.length;
+  const matches: FindMatch[] = [];
+  let capped = false;
+  re.lastIndex = lo;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (m[0].length === 0) {
+      re.lastIndex = m.index + 1; // 빈 일치는 건너뛴다(무한 반복 0)
+      if (re.lastIndex > hi) break;
+      continue;
+    }
+    const end = m.index + m[0].length;
+    if (end > hi) break;
+    if (matches.length >= MAX_MATCHES) {
+      capped = true;
+      break;
+    }
+    matches.push({ start: m.index, end, groups: Array.from(m), named: m.groups ? { ...m.groups } : undefined });
+  }
+  return { ok: true, matches, capped };
+}
+
+/** 정규식 바꿀 말: $& · $1~$99 · $<이름> · $$. 리터럴이면 그대로. */
+export function expandReplacement(template: string, m: FindMatch, regex: boolean): string {
+  if (!regex) return template;
+  return template.replace(/\$(\$|&|<([^>]*)>|(\d{1,2}))/g, (all, tok: string, name?: string, num?: string) => {
+    if (tok === '$') return '$';
+    if (tok === '&') return m.groups[0] ?? '';
+    if (name !== undefined) return m.named && name in m.named ? (m.named[name] ?? '') : all;
+    if (num !== undefined) {
+      const two = Number(num);
+      if (two > 0 && two < m.groups.length) return m.groups[two] ?? '';
+      const one = Number(num[0]);
+      if (num.length === 2 && one > 0 && one < m.groups.length) return (m.groups[one] ?? '') + num[1];
+      return all;
+    }
+    return all;
+  });
+}
+
+export interface FindReplaceDeps {
+  getText(): string;
+  /** 본문 한 구간을 바꾼다. 잠긴 구역 등으로 거부하면 false. */
+  applyEdit(range: { start: number; end: number }, insert: string): boolean;
+  /** 이 구간이 잠긴 구역에 걸리는지. */
+  isLocked(range: { start: number; end: number }): boolean;
+  select?(range: { start: number; end: number }): void;
+  /** 바꾸기 한 묶음이 끝난 뒤(컴파일 등). */
+  done?(): void;
+}
+
+export interface FindState {
+  query: string;
+  replacement: string;
+  regex: boolean;
+  caseSensitive: boolean;
+  scope: { start: number; end: number } | null;
+}
+
+interface AppliedEdit {
+  start: number;
+  oldText: string;
+  newText: string;
+}
+
+export interface FindReplaceController {
+  setState(next: Partial<FindState>): void;
+  state(): FindState;
+  /** 다시 찾고 상태 문구를 돌려준다. */
+  refresh(): string;
+  next(): string;
+  prev(): string;
+  replaceOne(): string;
+  replaceAll(): string;
+  undo(): string;
+  canUndo(): boolean;
+  /** "3/12" 꼴. 없으면 "0/0". */
+  counter(): string;
+  matches(): FindMatch[];
+}
+
+export function createFindReplaceController(deps: FindReplaceDeps): FindReplaceController {
+  let st: FindState = { query: '', replacement: '', regex: false, caseSensitive: false, scope: null };
+  let list: FindMatch[] = [];
+  let capped = false;
+  let error: string | null = null;
+  let cur = -1;
+  let undoStack: { edits: AppliedEdit[]; after: string } | null = null;
+
+  const search = (): void => {
+    const r = findMatches(deps.getText(), st.query, { regex: st.regex, caseSensitive: st.caseSensitive, scope: st.scope });
+    if (!r.ok) {
+      list = [];
+      capped = false;
+      error = r.error;
+      cur = -1;
+      return;
+    }
+    error = null;
+    list = r.matches;
+    capped = r.capped;
+    if (cur >= list.length) cur = list.length - 1;
+    if (cur < 0 && list.length > 0) cur = 0;
+  };
+  const counter = (): string => (list.length === 0 ? '0/0' : `${cur + 1}/${list.length}`);
+  const status = (): string => {
+    if (error) return error;
+    if (list.length === 0) return FIND_MESSAGES.NONE;
+    return capped ? `${counter()} · ${FIND_MESSAGES.TOO_MANY}` : counter();
+  };
+  const show = (): void => {
+    const m = list[cur];
+    if (m && deps.select) deps.select({ start: m.start, end: m.end });
+  };
+  const shiftScope = (at: number, delta: number): void => {
+    if (!st.scope) return;
+    if (at < st.scope.start) st.scope = { start: st.scope.start + delta, end: st.scope.end + delta };
+    else if (at <= st.scope.end) st.scope = { start: st.scope.start, end: Math.max(st.scope.start, st.scope.end + delta) };
+  };
+
+  return {
+    setState(next) {
+      st = { ...st, ...next };
+      cur = -1;
+      search();
+    },
+    state: () => ({ ...st }),
+    refresh() {
+      search();
+      return status();
+    },
+    next() {
+      search();
+      if (list.length === 0) return status();
+      cur = (cur + 1) % list.length;
+      show();
+      return status();
+    },
+    prev() {
+      search();
+      if (list.length === 0) return status();
+      cur = (cur - 1 + list.length) % list.length;
+      show();
+      return status();
+    },
+    replaceOne() {
+      search();
+      const m = list[cur];
+      if (!m) return status();
+      if (deps.isLocked(m)) return FIND_MESSAGES.LOCKED;
+      const oldText = deps.getText().slice(m.start, m.end);
+      const insert = expandReplacement(st.replacement, m, st.regex);
+      if (!deps.applyEdit({ start: m.start, end: m.end }, insert)) return FIND_MESSAGES.LOCKED;
+      shiftScope(m.start, insert.length - oldText.length);
+      undoStack = { edits: [{ start: m.start, oldText, newText: insert }], after: deps.getText() };
+      deps.done?.();
+      search();
+      const done = '1곳을 바꿨어요.';
+      if (list.length > 0) {
+        // 바꾼 자리 다음 일치로 이동
+        const at = m.start + insert.length;
+        const i = list.findIndex((x) => x.start >= at);
+        cur = i < 0 ? 0 : i;
+        show();
+      }
+      return `${done} ${status()}`;
+    },
+    replaceAll() {
+      search();
+      if (list.length === 0) return status();
+      const edits: AppliedEdit[] = [];
+      let skipped = 0;
+      const text0 = deps.getText();
+      // 뒤에서 앞으로 바꾸면 앞쪽 좌표가 그대로다.
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i]!;
+        if (deps.isLocked(m)) {
+          skipped++;
+          continue;
+        }
+        const oldText = text0.slice(m.start, m.end);
+        const insert = expandReplacement(st.replacement, m, st.regex);
+        if (!deps.applyEdit({ start: m.start, end: m.end }, insert)) {
+          skipped++;
+          continue;
+        }
+        shiftScope(m.start, insert.length - oldText.length);
+        edits.push({ start: m.start, oldText, newText: insert });
+      }
+      if (edits.length > 0) {
+        undoStack = { edits, after: deps.getText() };
+        deps.done?.();
+      }
+      cur = -1;
+      search();
+      const base = `${edits.length}곳을 바꿨어요.`;
+      return skipped > 0 ? `${base} 잠긴 구역 ${skipped}곳은 건너뛰었어요.` : base;
+    },
+    undo() {
+      if (!undoStack) return FIND_MESSAGES.NO_UNDO;
+      if (deps.getText() !== undoStack.after) return FIND_MESSAGES.STALE;
+      const { edits } = undoStack;
+      // 적용 반대 순서로 되돌린다(각 좌표는 그 편집 직후 본문 기준).
+      for (let i = edits.length - 1; i >= 0; i--) {
+        const e = edits[i]!;
+        if (!deps.applyEdit({ start: e.start, end: e.start + e.newText.length }, e.oldText)) {
+          // 본문은 아직 일부만 되돌아간 상태: 남은 것은 포기하고 알린다.
+          undoStack = null;
+          deps.done?.();
+          search();
+          return FIND_MESSAGES.LOCKED;
+        }
+        shiftScope(e.start, e.oldText.length - e.newText.length);
+      }
+      undoStack = null;
+      deps.done?.();
+      cur = -1;
+      search();
+      return FIND_MESSAGES.UNDONE;
+    },
+    canUndo: () => undoStack !== null,
+    counter,
+    matches: () => list.slice(),
+  };
+}
+
+export interface FindPanelHooks {
+  /** 지금 편집기 선택 구간. */
+  getSelection(): { start: number; end: number };
+  onStatus?(msg: string): void;
+  onClose?(): void;
+}
+
+export interface FindPanel {
+  el: HTMLElement;
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+  /** 본문이 바뀐 뒤 N/M을 다시 센다. */
+  refresh(): void;
+}
+
+export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHooks): FindPanel {
+  const el = document.createElement('section');
+  el.className = 'rp-find';
+  el.setAttribute('aria-label', '찾기·바꾸기');
+  el.hidden = true;
+
+  const mkInput = (label: string): HTMLInputElement => {
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.className = 'rp-find-input';
+    i.setAttribute('aria-label', label);
+    i.placeholder = label;
+    i.spellcheck = false;
+    return i;
+  };
+  const mkCheck = (label: string): { wrap: HTMLLabelElement; box: HTMLInputElement } => {
+    const wrap = document.createElement('label');
+    wrap.className = 'rp-find-opt';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    const t = document.createElement('span');
+    t.textContent = label;
+    wrap.append(box, t);
+    return { wrap, box };
+  };
+  const mkBtn = (label: string): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rp-find-btn';
+    b.textContent = label;
+    return b;
+  };
+
+  const q = mkInput('찾을 말');
+  const r = mkInput('바꿀 말');
+  const count = document.createElement('span');
+  count.className = 'rp-find-count';
+  count.setAttribute('aria-live', 'polite');
+  count.textContent = '0/0';
+  const re = mkCheck('정규식');
+  const cs = mkCheck('대소문자 구분');
+  const sel = mkCheck('선택 영역만');
+  const prevB = mkBtn('이전');
+  const nextB = mkBtn('다음');
+  const oneB = mkBtn('바꾸기');
+  const allB = mkBtn('모두 바꾸기');
+  const undoB = mkBtn('되돌리기');
+  const closeB = mkBtn('닫기');
+
+  const row1 = document.createElement('div');
+  row1.className = 'rp-find-row';
+  row1.append(q, count, prevB, nextB);
+  const row2 = document.createElement('div');
+  row2.className = 'rp-find-row';
+  row2.append(r, oneB, allB, undoB);
+  const row3 = document.createElement('div');
+  row3.className = 'rp-find-row';
+  row3.append(re.wrap, cs.wrap, sel.wrap, closeB);
+  el.append(row1, row2, row3);
+
+  const say = (msg: string): void => {
+    count.textContent = ctl.counter();
+    undoB.disabled = !ctl.canUndo();
+    hooks.onStatus?.(msg);
+  };
+  const sync = (): void => {
+    const s = hooks.getSelection();
+    ctl.setState({
+      query: q.value,
+      replacement: r.value,
+      regex: re.box.checked,
+      caseSensitive: cs.box.checked,
+      scope: sel.box.checked && s.end > s.start ? { start: s.start, end: s.end } : sel.box.checked ? ctl.state().scope : null,
+    });
+    count.textContent = ctl.counter();
+    undoB.disabled = !ctl.canUndo();
+  };
+  q.addEventListener('input', sync);
+  r.addEventListener('input', () => ctl.setState({ replacement: r.value }));
+  for (const c of [re.box, cs.box, sel.box]) c.addEventListener('change', sync);
+  prevB.addEventListener('click', () => say(ctl.prev()));
+  nextB.addEventListener('click', () => say(ctl.next()));
+  oneB.addEventListener('click', () => say(ctl.replaceOne()));
+  allB.addEventListener('click', () => say(ctl.replaceAll()));
+  undoB.addEventListener('click', () => say(ctl.undo()));
+  closeB.addEventListener('click', () => panel.close());
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      say(e.shiftKey ? ctl.prev() : ctl.next());
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      panel.close();
+    }
+  });
+  r.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      panel.close();
+    }
+  });
+  undoB.disabled = true;
+
+  const panel: FindPanel = {
+    el,
+    open() {
+      el.hidden = false;
+      const s = hooks.getSelection();
+      if (sel.box.checked && s.end > s.start) ctl.setState({ scope: { start: s.start, end: s.end } });
+      q.focus();
+      q.select();
+      count.textContent = ctl.counter();
+    },
+    close() {
+      el.hidden = true;
+      hooks.onClose?.();
+    },
+    isOpen: () => !el.hidden,
+    refresh() {
+      if (el.hidden) return;
+      ctl.refresh();
+      count.textContent = ctl.counter();
+      undoB.disabled = !ctl.canUndo();
+    },
+  };
+  return panel;
+}

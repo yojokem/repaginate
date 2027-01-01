@@ -656,6 +656,14 @@ html, body {
 .rp-zones-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 40vh; overflow-y: auto; }
 .rp-zones-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--rp-border); }
 .rp-zones-list li span { flex: 1 1 160px; min-width: 0; }
+/* 0142: 찾기·바꾸기 패널. 0101 동형: 40px 터치 타깃 · keep-all · 행 flex-wrap. 무료 · 게이트 없음 */
+.rp-find { margin: 0 0 8px; padding: 8px; border: 1px solid var(--rp-border); border-radius: 6px; word-break: keep-all; }
+.rp-find-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
+.rp-find-row:last-child { margin-bottom: 0; }
+.rp-find-input { flex: 1 1 160px; min-width: 0; min-height: 40px; padding: 0 8px; font: inherit; }
+.rp-find-btn, .rp-find-opt { min-height: 40px; }
+.rp-find-opt { display: inline-flex; align-items: center; gap: 4px; }
+.rp-find-count { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
 /* 0117: 0116 빈 상태 안내 1줄(rp-zones-hint) 보조 톤. rp-zones-status 동형 · 무료 · 게이트 없음 */
 .rp-zones-hint { margin: 4px 0 8px; font-size: 12px; line-height: 1.5; color: var(--rp-muted); }
 .rp-zones-hint[hidden] { display: none; }
