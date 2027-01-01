@@ -8,10 +8,11 @@ const ok = (markdown: string): DocImportResult =>
   ({ ok: true, format: 'hwpx', markdown, typst: '', sectionCount: 1, externalRelCount: 0, metrics: {} }) as unknown as DocImportResult;
 
 describe('0139 office import wiring', () => {
-  it('accepts only .hwpx and .pptx names (case-insensitive), not .hwp/.ppt/.pptm', () => {
+  it('accepts .hwpx, .pptx and (0140) .hwp names (case-insensitive), not .ppt/.pptm', () => {
     expect(isOfficeImportName('A.HWPX')).toBe(true);
     expect(isOfficeImportName('deck.pptx')).toBe(true);
-    for (const n of ['a.hwp', 'a.ppt', 'a.pptm', 'a.md', 'a.rpage']) expect(isOfficeImportName(n)).toBe(false);
+    expect(isOfficeImportName('a.hwp')).toBe(true); // 0140
+    for (const n of ['a.ppt', 'a.pptm', 'a.md', 'a.rpage']) expect(isOfficeImportName(n)).toBe(false);
   });
 
   it('success returns markdown and a done message with the file name', async () => {
@@ -31,8 +32,8 @@ describe('0139 office import wiring', () => {
 
   it('app.ts wires the worker parser into the open-file input', () => {
     const src = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
-    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx'; // 0139");
-    expect(src).toContain('parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true })');
+    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp'; // 0139·0140");
+    expect(src).toContain('parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true, hwpxAdapter: createHwp5Adapter() })');
     expect(src).toContain('if (isOfficeImportName(file.name)) {');
     const mod = readFileSync(new URL('../../src/ui/office-import.ts', import.meta.url), 'utf8');
     expect(mod).not.toMatch(/innerHTML|fetch\(|indexedDB|localStorage/);

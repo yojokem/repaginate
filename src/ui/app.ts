@@ -47,6 +47,7 @@ import { createReviewController, createReviewPanel } from './review-panel';
 import { idbHistoryStorage } from '../lib/version-history-idb';
 import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
 import { parseLocalOfficeDocumentInWorker } from '../lib/doc-import';
+import { createHwp5Adapter } from '../lib/doc-import/hwp5-adapter'; // 0140
 
 const ENCODER = new TextEncoder();
 // Alt+1/2/3 단축키·기본 버튼은 무료 3종 고정. Pro 3종 버튼은 gate.isPro(ENABLE_PRO_UI 포함)일 때만 보인다(0079).
@@ -249,7 +250,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx'; // 0139
+  fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp'; // 0139·0140
   fileInput.hidden = true;
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
@@ -922,7 +923,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       try {
         statusEl.textContent = OFFICE_IMPORT_MESSAGES.READING;
         const out = await importOfficeFile(file, file.name, (f, n) =>
-          parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true }),
+          parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true, hwpxAdapter: createHwp5Adapter() }),
         );
         if (!out.ok) {
           statusEl.textContent = '';

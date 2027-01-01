@@ -1,10 +1,10 @@
 // 0139: .hwpx·.pptx 가져오기 실배선 (doc-import 정본 모듈 재사용). 무료 100% · 게이트 없음 · .rpage schema 0.
 // 파싱은 Web Worker 격리(S-6, 10초 상한) + 네트워크 0(S-1). 실패는 ERROR_CATALOG 6종으로만 알린다(S-11).
-// .hwp(5.0 바이너리)는 본문 어댑터 미연결이라 이번 슬라이스에서 받지 않는다(accept 제외).
+// 0140: .hwp(5.0 바이너리)도 받는다(hwp5-adapter: cfb-guard + hwp5-bodytext). 암호화·배포용 문서는 기존 S-10 거부.
 import type { ErrorCode } from '../lib/errors';
 import type { DocImportResult } from '../lib/doc-import/types';
 
-export const OFFICE_IMPORT_EXTS = ['.hwpx', '.pptx'] as const;
+export const OFFICE_IMPORT_EXTS = ['.hwpx', '.pptx', '.hwp'] as const;
 
 export const OFFICE_IMPORT_MESSAGES = {
   READING: '문서를 읽는 중입니다.',
