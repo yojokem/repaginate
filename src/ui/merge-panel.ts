@@ -30,7 +30,27 @@ export const MERGE_MESSAGES = {
   DONE: (n: number) => `${n}개 장을 1권 .rpage로 내려받았어요.`,
   READ_FAIL: '파일을 읽지 못했어요. 다시 골라 주세요.',
   EMPTY_LIST: '합칠 원고를 골라 주세요.',
+  TOO_BIG: (n: number) => `${n}개 파일이 너무 커서(${MAX_INPUT_BYTES.toLocaleString('en-US')} B 초과) 읽지 않고 건너뛰었어요.`,
 } as const;
+
+/** 0145 (1055 §4-1 ②): 읽기 전 크기 선검사. 1권 합계 상한보다 큰 파일은 text()로 메모리에 올리지 않는다. */
+export async function readMergeInputs(
+  files: readonly { name: string; size: number; text: () => Promise<string> }[],
+  maxBytes = MAX_INPUT_BYTES,
+): Promise<{ inputs: MergeInput[]; tooBig: number }> {
+  let tooBig = 0;
+  const picked = files.filter((f) => {
+    if (isMergeableName(f.name) && f.size > maxBytes) {
+      tooBig++;
+      return false;
+    }
+    return true;
+  });
+  const inputs = await Promise.all(
+    picked.map(async (f) => ({ name: f.name, text: isMergeableName(f.name) ? await f.text() : '' })),
+  );
+  return { inputs, tooBig };
+}
 
 const ACCEPT_RE = /\.(md|markdown|txt)$/i;
 
@@ -187,8 +207,11 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
     const files = Array.from(fileInput.files ?? []);
     fileInput.value = '';
     if (files.length === 0) return;
-    void Promise.all(files.map(async (f) => ({ name: f.name, text: isMergeableName(f.name) ? await f.text() : '' })))
-      .then((inputs) => report(ctl.add(inputs)))
+    void readMergeInputs(files)
+      .then(({ inputs, tooBig }) => {
+        const msg = inputs.length ? ctl.add(inputs) : '';
+        report(tooBig ? MERGE_MESSAGES.TOO_BIG(tooBig) : msg);
+      })
       .catch(() => report(MERGE_MESSAGES.READ_FAIL))
       .finally(refresh);
   });

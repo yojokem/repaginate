@@ -67,10 +67,13 @@ function truncateUtf8ForTypst(input: string, maxBytes = MAX_INPUT_BYTES): string
   return out;
 }
 
-async function toUint8Array(input: Uint8Array | ArrayBuffer | Blob): Promise<Uint8Array> {
+// 0145 (1055 §4-1 ②): Blob/File은 arrayBuffer()로 통째 읽기 전에 size로 먼저 거른다(0바이트·상한 초과는 메모리에 올리지 않음).
+async function toUint8Array(input: Uint8Array | ArrayBuffer | Blob, maxBytes = Infinity): Promise<Uint8Array> {
   if (input instanceof Uint8Array) return input;
   if (input instanceof ArrayBuffer) return new Uint8Array(input);
   if (typeof Blob !== 'undefined' && input instanceof Blob) {
+    if (input.size === 0) throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-10');
+    if (input.size > maxBytes) throw new DocImportSecurityError('INPUT_TOO_LARGE', 'S-2');
     return new Uint8Array(await input.arrayBuffer());
   }
   throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-10');
@@ -131,7 +134,7 @@ export async function parseLocalOfficeDocument(
     const limits = resolveLimits(options.limits);
     assertSafePptxOptions(options);
 
-    const bytes = await toUint8Array(input);
+    const bytes = await toUint8Array(input, limits.maxArchiveBytes);
     // S-10: 0바이트 거부
     if (bytes.byteLength === 0) {
       throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-10');
@@ -233,7 +236,7 @@ export async function parseLocalOfficeDocumentInWorker(
   const limits = resolveLimits(options.limits);
   try {
     assertSafePptxOptions(options);
-    const bytes = await toUint8Array(input);
+    const bytes = await toUint8Array(input, limits.maxArchiveBytes);
     if (bytes.byteLength === 0) {
       throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-10');
     }

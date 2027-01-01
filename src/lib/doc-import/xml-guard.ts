@@ -84,8 +84,11 @@ export function decodeStrictXmlEntities(text: string): string {
   return out;
 }
 
+// 0145 (1055 §4-1 ②): 속성 맵은 프로토타입 없는 객체. 프로토타입 오염 이름은 거부.
+const FORBIDDEN_ATTR_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
 function parseStrictXmlAttributes(rawAttrs: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
+  const attrs: Record<string, string> = Object.create(null) as Record<string, string>;
   let i = 0;
   const len = rawAttrs.length;
 
@@ -99,7 +102,7 @@ function parseStrictXmlAttributes(rawAttrs: string): Record<string, string> {
       throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-5');
     }
     const name = rawAttrs.slice(nameStart, i);
-    if (name in attrs) {
+    if (FORBIDDEN_ATTR_NAMES.has(name) || Object.prototype.hasOwnProperty.call(attrs, name)) {
       throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-5');
     }
 
