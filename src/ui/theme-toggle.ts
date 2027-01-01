@@ -46,6 +46,8 @@ export function createThemeToggle(controller: ThemeController): ThemeToggle {
   btn.className = 'rp-theme-toggle';
   btn.dataset.testid = 'theme-toggle';
   const render = (mode: ThemeMode) => {
+    // 0132: 시스템 모드에서 OS 다크 설정만 바뀌면 같은 모드로 다시 통지된다. 모드가 같으면 아이콘·라벨을 다시 만들지 않는다.
+    if (btn.dataset.themeMode === mode) return;
     const label = themeToggleLabel(mode);
     btn.setAttribute('aria-label', label);
     btn.title = label;
