@@ -44,6 +44,7 @@ import { createHistoryController, createHistoryPanel } from './history-panel';
 import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-panel';
 import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
 import { createFindPanel, createFindReplaceController } from './find-replace'; // 0142
+import type { ProbeWorker } from './regex-guard'; // 0144
 import { createReviewController, createReviewPanel } from './review-panel';
 import { idbHistoryStorage } from '../lib/version-history-idb';
 import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
@@ -645,6 +646,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       statusEl.textContent = msg;
     },
     onClose: () => textarea.focus(),
+    getText: () => textarea.value, // 0144
+    makeProbeWorker: () => new Worker(new URL('./find-search.worker.ts', import.meta.url), { type: 'module' }) as unknown as ProbeWorker, // 0144: 1,200 ms 워치독
   });
   const findBtn = document.createElement('button');
   findBtn.type = 'button';

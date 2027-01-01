@@ -1,5 +1,6 @@
 // 0142: 찾기·바꾸기(1043 P0-3). 정규식 · 대소문자 · 선택 영역만 · N/M 표시 · 잠긴 구역 건너뛰기 · 1스텝 되돌리기.
 // 무료 100% · 게이트 없음 · .rpage 저장 0 · textContent만 사용.
+import { checkRegexSafety, createRegexProbe, debounce, type ProbeWorker } from './regex-guard'; // 0144
 export const FIND_MESSAGES = {
   EMPTY_QUERY: '찾을 말을 적어 주세요.',
   NONE: '찾는 말이 없어요.',
@@ -9,6 +10,10 @@ export const FIND_MESSAGES = {
   NO_UNDO: '되돌릴 바꾸기가 없어요.',
   UNDONE: '바꾸기를 되돌렸어요.',
   TOO_MANY: '찾은 곳이 너무 많아 앞 5,000곳만 다뤄요.',
+  UNSAFE_REGEX: '정규식이 너무 복잡해 멈출 수 있어요. 반복 안의 반복을 줄여 주세요.', // 0144
+  TOO_LONG_REGEX: '정규식이 너무 길어요. 200자 안으로 줄여 주세요.', // 0144
+  TIMEOUT: '정규식이 너무 복잡해서 멈췄어요. 식을 단순하게 바꿔 주세요.', // 0144
+  SEARCHING: '찾는 중이에요.', // 0144
 } as const;
 
 export const MAX_MATCHES = 5000;
@@ -36,6 +41,11 @@ function escapeRegex(s: string): string {
 
 export function findMatches(text: string, query: string, opts: FindOptions = {}): FindResult {
   if (query === '') return { ok: false, error: FIND_MESSAGES.EMPTY_QUERY };
+  if (opts.regex) {
+    // 0144: 실행 전에 식 모양으로 거부(탭 멈춤 0).
+    const safe = checkRegexSafety(query);
+    if (!safe.ok) return { ok: false, error: safe.reason === 'too-long' ? FIND_MESSAGES.TOO_LONG_REGEX : FIND_MESSAGES.UNSAFE_REGEX };
+  }
   let re: RegExp;
   try {
     re = new RegExp(opts.regex ? query : escapeRegex(query), opts.caseSensitive ? 'gmu' : 'gimu');
@@ -121,6 +131,8 @@ export interface FindReplaceController {
   /** "3/12" 꼴. 없으면 "0/0". */
   counter(): string;
   matches(): FindMatch[];
+  /** 0144: 워커 워치독이 멈춘 식. 찾을 말이 바뀌기 전까지 정규식 검색을 하지 않고 msg를 보인다. */
+  block(query: string, msg: string): void;
 }
 
 export function createFindReplaceController(deps: FindReplaceDeps): FindReplaceController {
@@ -130,8 +142,16 @@ export function createFindReplaceController(deps: FindReplaceDeps): FindReplaceC
   let error: string | null = null;
   let cur = -1;
   let undoStack: { edits: AppliedEdit[]; after: string } | null = null;
+  let blocked: { query: string; msg: string } | null = null; // 0144
 
   const search = (): void => {
+    if (blocked && st.regex && st.query === blocked.query) {
+      list = [];
+      capped = false;
+      error = blocked.msg;
+      cur = -1;
+      return;
+    }
     const r = findMatches(deps.getText(), st.query, { regex: st.regex, caseSensitive: st.caseSensitive, scope: st.scope });
     if (!r.ok) {
       list = [];
@@ -265,15 +285,25 @@ export function createFindReplaceController(deps: FindReplaceDeps): FindReplaceC
     canUndo: () => undoStack !== null,
     counter,
     matches: () => list.slice(),
+    block(query, msg) {
+      blocked = { query, msg };
+      search();
+    },
   };
 }
 
 export interface FindPanelHooks {
   /** 지금 편집기 선택 구간. */
   getSelection(): { start: number; end: number };
+  /** 0144: 워커로 보낼 지금 본문. */
+  getText?(): string;
   onStatus?(msg: string): void;
   onClose?(): void;
+  /** 0144: 정규식 검색을 먼저 돌려 볼 워커. 없으면 식 모양 가드만. */
+  makeProbeWorker?(): ProbeWorker;
 }
+
+export const FIND_DEBOUNCE_MS = 150; // 0144
 
 export interface FindPanel {
   el: HTMLElement;
@@ -349,30 +379,64 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
     undoB.disabled = !ctl.canUndo();
     hooks.onStatus?.(msg);
   };
-  const sync = (): void => {
-    const s = hooks.getSelection();
-    ctl.setState({
-      query: q.value,
-      replacement: r.value,
-      regex: re.box.checked,
-      caseSensitive: cs.box.checked,
-      scope: sel.box.checked && s.end > s.start ? { start: s.start, end: s.end } : sel.box.checked ? ctl.state().scope : null,
-    });
+  // 0144: 정규식 모드는 워커에서 먼저 돌려 보고(1,200 ms 워치독), 끝난 뒤에만 메인 스레드 검색.
+  const probe = hooks.makeProbeWorker ? createRegexProbe(hooks.makeProbeWorker) : null;
+  let probeSeq = 0;
+  const paint = (): void => {
     count.textContent = ctl.counter();
     undoB.disabled = !ctl.canUndo();
   };
-  q.addEventListener('input', sync);
+  const guarded = (apply: () => void): void => {
+    const s0 = ctl.state();
+    const query = q.value;
+    const regex = re.box.checked;
+    if (!probe || !regex || query === '' || !checkRegexSafety(query).ok) {
+      apply();
+      paint();
+      return;
+    }
+    const my = ++probeSeq;
+    hooks.onStatus?.(FIND_MESSAGES.SEARCHING);
+    void probe.run(hooks.getText ? hooks.getText() : '', query, { caseSensitive: cs.box.checked, scope: s0.scope }).then((r) => {
+      if (my !== probeSeq) return; // 더 새 입력이 있다
+      if (r === 'timeout') {
+        ctl.block(query, FIND_MESSAGES.TIMEOUT); // 먼저 막고 나서 상태만 반영(메인 스레드 실행 0)
+        apply();
+        hooks.onStatus?.(FIND_MESSAGES.TIMEOUT);
+      } else {
+        apply();
+        hooks.onStatus?.(ctl.refresh());
+      }
+      paint();
+    });
+  };
+  const syncNow = (): void => {
+    const s = hooks.getSelection();
+    guarded(() =>
+      ctl.setState({
+        query: q.value,
+        replacement: r.value,
+        regex: re.box.checked,
+        caseSensitive: cs.box.checked,
+        scope: sel.box.checked && s.end > s.start ? { start: s.start, end: s.end } : sel.box.checked ? ctl.state().scope : null,
+      }),
+    );
+  };
+  const syncLater = debounce(syncNow, FIND_DEBOUNCE_MS);
+  const sync = (): void => syncLater.call();
+  const refreshLater = debounce(() => guarded(() => ctl.refresh()), FIND_DEBOUNCE_MS);
   r.addEventListener('input', () => ctl.setState({ replacement: r.value }));
-  for (const c of [re.box, cs.box, sel.box]) c.addEventListener('change', sync);
-  prevB.addEventListener('click', () => say(ctl.prev()));
-  nextB.addEventListener('click', () => say(ctl.next()));
-  oneB.addEventListener('click', () => say(ctl.replaceOne()));
-  allB.addEventListener('click', () => say(ctl.replaceAll()));
+  for (const c of [re.box, cs.box, sel.box]) c.addEventListener('change', syncNow);
+  prevB.addEventListener('click', () => (syncLater.flush(), say(ctl.prev())));
+  nextB.addEventListener('click', () => (syncLater.flush(), say(ctl.next())));
+  oneB.addEventListener('click', () => (syncLater.flush(), say(ctl.replaceOne())));
+  allB.addEventListener('click', () => (syncLater.flush(), say(ctl.replaceAll())));
   undoB.addEventListener('click', () => say(ctl.undo()));
   closeB.addEventListener('click', () => panel.close());
   q.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      syncLater.flush();
       say(e.shiftKey ? ctl.prev() : ctl.next());
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -399,14 +463,14 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
     },
     close() {
       el.hidden = true;
+      syncLater.cancel();
+      refreshLater.cancel();
       hooks.onClose?.();
     },
     isOpen: () => !el.hidden,
     refresh() {
       if (el.hidden) return;
-      ctl.refresh();
-      count.textContent = ctl.counter();
-      undoB.disabled = !ctl.canUndo();
+      refreshLater.call(); // 0144: 본문 입력마다 바로 다시 찾지 않는다
     },
   };
   return panel;
