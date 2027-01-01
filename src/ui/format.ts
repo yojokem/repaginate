@@ -2,7 +2,7 @@
 // 네이티브 <textarea> 1개 모델 유지: 값 전체를 바꾸지 않고 [start, end) 구간 1개만 바꾸는 편집안을 돌려준다.
 // 실제 반영은 app.ts applyEdit가 execCommand('insertText')로 해서 브라우저 실행 취소 1회로 되돌아간다.
 
-export type FormatKind = 'heading' | 'bold' | 'italic' | 'list' | 'quote' | 'rule' | 'table';
+export type FormatKind = 'heading' | 'bold' | 'italic' | 'list' | 'quote' | 'rule' | 'table' | 'footnote';
 
 export interface FormatEdit {
   start: number;
@@ -12,7 +12,7 @@ export interface FormatEdit {
   selEnd: number;
 }
 
-export const FORMAT_ORDER: FormatKind[] = ['heading', 'bold', 'italic', 'list', 'quote', 'rule', 'table'];
+export const FORMAT_ORDER: FormatKind[] = ['heading', 'bold', 'italic', 'list', 'quote', 'rule', 'table', 'footnote'];
 
 /** 버튼 라벨·aria-label·단축키 (531 B-1~D-3: 조작 설명만, 미출시 기능·비교 문구 0) */
 export const FORMAT_META: Record<FormatKind, { label: string; aria: string; key?: string }> = {
@@ -23,6 +23,7 @@ export const FORMAT_META: Record<FormatKind, { label: string; aria: string; key?
   quote: { label: '인용', aria: '인용 줄로 만들기' },
   rule: { label: '구분선', aria: '구분선 넣기' },
   table: { label: '표 삽입', aria: '표 틀 넣기' },
+  footnote: { label: '각주', aria: '각주 넣기' },
 };
 
 const WRAP: Partial<Record<FormatKind, { mark: string; placeholder: string }>> = {
@@ -38,6 +39,7 @@ const PREFIX: Partial<Record<FormatKind, { prefix: string; re: RegExp; placehold
 
 export const TABLE_TEMPLATE = '| 항목 | 내용 |\n| --- | --- |\n| 셀 | 셀 |';
 const RULE = '---';
+export const FOOTNOTE_PLACEHOLDER = '각주 내용';
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(Math.max(v, lo), hi);
@@ -117,6 +119,19 @@ export function formatEdit(kind: FormatKind, value: string, selStart: number, se
     return { start: lineStart, end: lineEnd, insert: next, selStart: lineStart, selEnd: lineStart + next.length };
   }
 
+  // 0114 878: 무료 각주. 선택이 있으면 그 글을 각주 내용으로, 없으면 자리 글을 넣고 선택한다.
+  if (kind === 'footnote') {
+    const raw = value.slice(s, e);
+    if (raw.trim() !== '') {
+      // 앞뒤 공백·줄바꿈은 각주 밖에 둔다(굵게와 같은 규칙).
+      s += raw.length - raw.trimStart().length;
+      e -= raw.length - raw.trimEnd().length;
+    }
+    const sel = value.slice(s, e);
+    const body = raw.trim() === '' ? FOOTNOTE_PLACEHOLDER : sel.replace(/\s*\n\s*/g, ' ');
+    const insert = `^[${body}]`;
+    return { start: s, end: e, insert, selStart: s + 2, selEnd: s + 2 + body.length };
+  }
   if (kind === 'rule') return blockEdit(value, e, RULE, [RULE.length, RULE.length]);
   // 표: 템플릿 텍스트 삽입만(셀 편집 보조는 v0.3, 533 C). 첫 머리칸 "항목"을 선택.
   return blockEdit(value, e, TABLE_TEMPLATE, [2, 4]);

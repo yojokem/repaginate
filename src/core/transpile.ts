@@ -35,9 +35,15 @@ function formatInline(raw: string): string {
   return parts
     .map((seg, i) => {
       if (i % 2 === 1) return seg; // 인라인 코드 원문 유지
+      // 0114 878: 무료 각주 `^[각주 내용]` → #footnote[...]. 이스케이프된 `\^`는 열지 않고, 안쪽은 본문과 같은 인라인 규칙으로 바꾼다.
+      const tokens: string[] = [];
+      let out = seg.replace(/(?<=(?:^|[^\\])(?:\\\\)*)\^\[((?:\\.|[^\]\\])+)\]/g, (_, note: string) => {
+        tokens.push(`#footnote[${formatInline(note)}]`);
+        return `\u0000TOK${tokens.length - 1}\u0000`;
+      });
       // 2) 링크 [label](url) 스킴 화이트리스트 검증 (#270-6)
       // 371-클로드B §3: 이스케이프된 `\[`는 링크를 열지 않고, 라벨 안 `\]`는 라벨을 닫지 않는다.
-      let out = seg.replace(/(?<=(?:^|[^\\])(?:\\\\)*)\[((?:\\.|[^\]\\])+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
+      out = out.replace(/(?<=(?:^|[^\\])(?:\\\\)*)\[((?:\\.|[^\]\\])+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
         // 100-클로드B F4: URL 안의 백슬래시는 Typst 문자열 종료 따옴표를 이스케이프해 컴파일이 깨지므로 %5C로 인코딩
         const cleanUrl = url.trim().replace(/\\/g, '%5C').replace(/"/g, '%22');
         // LOW-371-2: 라벨 안 CommonMark 이스케이프도 본문과 같이 소비한다.
@@ -46,7 +52,6 @@ function formatInline(raw: string): string {
         return `#link("${cleanUrl}")[${safeLabel}]`;
       });
       // 3) CJK+괄호 경계 안전 #strong[] / #emph[] 변환 (#270-2)
-      const tokens: string[] = [];
       out = out.replace(/#link\("[^"]+"\)\[(?:\\.|[^\]\\])+\]/g, (m) => { // 이스케이프된 라벨 `\]` 허용(LOW-371-2)
         tokens.push(m);
         return `\u0000TOK${tokens.length - 1}\u0000`;

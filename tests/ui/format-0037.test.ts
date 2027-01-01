@@ -74,7 +74,7 @@ describe('0037 단축키·도움말 (531 A-3·A-4·P-4)', () => {
     expect(k('s', { ctrlKey: true })).toBeNull();
   });
   it('버튼 순서 고정(529·531 P-2), 단축키 있는 버튼은 도움말 표에 있음', () => {
-    expect(FORMAT_ORDER.map((k) => FORMAT_META[k].label)).toEqual(['제목', '굵게', '기울임', '목록', '인용', '구분선', '표 삽입']);
+    expect(FORMAT_ORDER.map((k) => FORMAT_META[k].label)).toEqual(['제목', '굵게', '기울임', '목록', '인용', '구분선', '표 삽입', '각주']);
     for (const k of FORMAT_ORDER) {
       const key = FORMAT_META[k].key;
       if (key) expect(SHORTCUT_ROWS.some(([keys]) => keys.endsWith('+ ' + key))).toBe(true);
