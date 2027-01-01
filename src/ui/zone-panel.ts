@@ -157,12 +157,13 @@ export function createZonePanel(
     }
     const items = rows.map((z) => {
       const li = document.createElement('li');
+      const line = zoneRowText(z); // 0135: 행 글자는 한 번만 만들어 span과 두 버튼 이름에 같이 쓴다(표시 그대로).
       const text = document.createElement('span');
-      text.textContent = zoneRowText(z);
+      text.textContent = line;
       const lockBtn = document.createElement('button');
       lockBtn.type = 'button';
       lockBtn.textContent = z.locked ? '잠금 풀기' : '잠그기';
-      lockBtn.setAttribute('aria-label', `${zoneRowText(z)} ${lockBtn.textContent}`);
+      lockBtn.setAttribute('aria-label', `${line} ${lockBtn.textContent}`);
       lockBtn.setAttribute('aria-pressed', String(Boolean(z.locked))); // 0106
       lockBtn.setAttribute('data-zone-key', `${z.id}:lock`);
       lockBtn.addEventListener('click', () => say(ctl.toggleLock(z.id)));
@@ -170,7 +171,7 @@ export function createZonePanel(
       rmBtn.type = 'button';
       // 0109: 잠긴 구역의 풀기 확인을 기다리는 동안 버튼 글자로도 알린다(상태줄만 보지 않아도 된다).
       rmBtn.textContent = pendingRemove === z.id ? '한 번 더 눌러 풀기' : '구역 풀기';
-      rmBtn.setAttribute('aria-label', `${zoneRowText(z)} ${rmBtn.textContent}`);
+      rmBtn.setAttribute('aria-label', `${line} ${rmBtn.textContent}`);
       rmBtn.setAttribute('data-zone-key', `${z.id}:rm`);
       if (pendingRemove === z.id) rmBtn.setAttribute('aria-describedby', status.id); // 0122
       rmBtn.addEventListener('click', () => {
