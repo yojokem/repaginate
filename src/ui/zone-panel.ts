@@ -83,6 +83,8 @@ function defaultId(): string {
 
 // 0100: 자유 구역 패널 DOM (무료 100% · 게이트 없음 · 네트워크 0 · 미배선). 접힌 <details> 1줄, 글자는 textContent만 쓴다.
 const KIND_NAMES: Record<ZoneKind, string> = { block: '블록', callout: '강조', aside: '곁글', box: '상자' };
+// 0118: 잠긴 구역 풀기 확인을 기다리는 동안 Esc로 거둘 때 알림(본문·구역 그대로).
+export const ZONE_REMOVE_CANCELLED = '구역 풀기를 그만뒀어요. 구역은 그대로예요.';
 
 export function zoneRowText(z: ZoneDef): string {
   const name = z.label ? `${z.label} · ` : '';
@@ -122,6 +124,12 @@ export function createZonePanel(
     refresh();
   };
   addBtn.addEventListener('click', () => say(ctl.add(opts.getSelection(), opts.textLength())));
+  // 0118: 한 번 더 눌러 풀기를 기다리는 중에 Esc를 누르면 확인을 거둔다. 기다리는 중이 아니면 키를 건드리지 않는다.
+  el.addEventListener('keydown', (e: Event) => {
+    if ((e as KeyboardEvent).key !== 'Escape' || pendingRemove === null) return;
+    e.preventDefault();
+    say(ZONE_REMOVE_CANCELLED);
+  });
 
   function refresh(): void {
     // 0106: 목록을 다시 그려도 누르던 버튼의 키보드 포커스를 잃지 않는다. 행이 사라지면 추가 버튼으로 옮긴다.
