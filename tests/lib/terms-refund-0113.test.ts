@@ -10,6 +10,8 @@ describe('0113 terms refund during break = plan A', () => {
     expect(terms).toContain('3영업일 이내');
     expect(terms).toContain('every 2 to 3 business days');
     expect(terms).not.toMatch(/2\/5 일괄|on Feb 5/);
+    // 0115 (966-Muse §5 · 968-피클 §6-1): 답변 48시간과 환급 3영업일을 나눠 쓴다.
+    expect(terms.replace(/<[^>]+>/g, '')).toContain('48시간 이내에 답변');
   });
   it('keeps 907 wording and has no em or en dash', () => {
     expect(terms).toContain('미화 29달러(USD $29)');
