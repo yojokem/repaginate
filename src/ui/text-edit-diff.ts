@@ -40,14 +40,17 @@ export function diffTextEditAt(prev: string, next: string, caret: number): TextE
   const d = diffTextEdit(prev, next);
   if (!d || !Number.isInteger(caret)) return d;
   const del = d.edit.end - d.edit.start;
+  // 0107 LOW-947-1: 옮긴 구간 끝이 서러게이트 쌍 한가운데면 옮기지 않는다.
+  const mid = (t: string, i: number) =>
+    i > 0 && i < t.length && t.charCodeAt(i - 1) >= 0xd800 && t.charCodeAt(i - 1) <= 0xdbff && t.charCodeAt(i) >= 0xdc00 && t.charCodeAt(i) <= 0xdfff;
   if (del === 0 && d.insertedLength > 0) {
     const s = caret - d.insertedLength;
-    if (s >= 0 && s !== d.edit.start && next.slice(0, s) === prev.slice(0, s) && next.slice(s + d.insertedLength) === prev.slice(s)) {
+    if (s >= 0 && s !== d.edit.start && !mid(prev, s) && !mid(next, s) && !mid(next, s + d.insertedLength) && next.slice(0, s) === prev.slice(0, s) && next.slice(s + d.insertedLength) === prev.slice(s)) {
       return { edit: { start: s, end: s }, insertedLength: d.insertedLength };
     }
   } else if (d.insertedLength === 0 && del > 0) {
     const s = caret;
-    if (s >= 0 && s !== d.edit.start && s + del <= prev.length && prev.slice(0, s) === next.slice(0, s) && prev.slice(s + del) === next.slice(s)) {
+    if (s >= 0 && s !== d.edit.start && s + del <= prev.length && !mid(prev, s) && !mid(prev, s + del) && !mid(next, s) && prev.slice(0, s) === next.slice(0, s) && prev.slice(s + del) === next.slice(s)) {
       return { edit: { start: s, end: s + del }, insertedLength: 0 };
     }
   }
