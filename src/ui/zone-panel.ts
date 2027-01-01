@@ -92,6 +92,8 @@ export function zoneRowText(z: ZoneDef): string {
   return `${name}${KIND_NAMES[z.kind] ?? z.kind} · ${z.range.end - z.range.start}자${lock}`;
 }
 
+let hintSeq = 0; // 0119: 패널이 여러 개여도 설명 id가 겹치지 않게 한다.
+
 export function createZonePanel(
   ctl: ZoneController,
   opts: { getSelection(): TextRange; textLength(): number; onStatus(msg: string): void },
@@ -112,7 +114,10 @@ export function createZonePanel(
   // 0116: 구역이 0개일 때만 쓰는 법 1줄을 보인다(목록 뒤 · 기존 순서 유지 · 무료 · 게이트 0).
   const hint = document.createElement('p');
   hint.className = 'rp-zones-hint';
+  // 0119: 구역이 0개일 때 추가 버튼이 쓰는 법 1줄을 설명으로 읽히게 한다(스크린리더 · 무료 · 게이트 0).
+  hint.id = `rp-zones-hint-${++hintSeq}`;
   hint.textContent = ZONE_MESSAGES.EMPTY_HINT;
+  addBtn.setAttribute('aria-describedby', hint.id); // 0119: 구역이 생기면 0116이 글자를 비워 설명도 비워진다.
   el.append(summary, addBtn, status, list, hint);
 
   // 0102 (LOW-931-1): 잠긴 구역의 구역 풀기는 패널 안에서 한 번 더 눌러 확인한다(대화상자 없음).
