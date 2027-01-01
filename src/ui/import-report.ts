@@ -72,6 +72,9 @@ export function countMarkdown(md: string): ImportCounts {
   return { headings, tables, footnotes, images, listItems };
 }
 
+/** 서술형 종결어미(0146-2, OBS-1065-1·MED-1072-1). '…다'는 모두 제외, '요'는 정해진 앞글자만 제외해 '개요'·'필요' 통과. */
+const SENTENCE_END = /(?:다|[아어여해에예지죠려워와봐세게네래데까]요|[함음됨임])\.?$/;
+
 /** 제목 줄이 몇 단계인지(# 개수). 후보가 아니면 0. */
 export function headingLevelOf(line: string): number {
   const t = line.trim();
@@ -79,7 +82,7 @@ export function headingLevelOf(line: string): number {
   if (/^(#|[-*+>|]\s|!\[|\[\^)/.test(t)) return 0;
   const bold = /^\*\*([^*]+)\*\*$/.exec(t);
   if (bold) return /[.!?。:;,]$/.test(bold[1].trim()) ? 0 : 2;
-  if (/[.!?。:;,…]$/.test(t) || /(다|요|니다|함|음)\.?$/.test(t)) return 0;
+  if (/[.!?。:;,…]$/.test(t) || SENTENCE_END.test(t)) return 0;
   if (/^제\s*\d+\s*[장편부]\s*\S?/.test(t)) return 1;
   if (/^제\s*\d+\s*절/.test(t)) return 2;
   if (/^(?:[IVX]+|[Ⅰ-Ⅻ])\.\s+\S/.test(t)) return 2;
