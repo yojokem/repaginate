@@ -132,6 +132,11 @@ export function createZonePanel(
     refresh();
   };
   addBtn.addEventListener('click', () => say(ctl.add(opts.getSelection(), opts.textLength())));
+  // 0124: 풀기 확인을 기다리는 채로 패널을 접으면 확인을 거둔다(다시 펼쳐 한 번 눌러 바로 풀리지 않게). 펼칠 때는 그대로.
+  el.addEventListener('toggle', () => {
+    if (el.open || pendingRemove === null) return;
+    say(ZONE_REMOVE_CANCELLED);
+  });
   // 0118: 한 번 더 눌러 풀기를 기다리는 중에 Esc를 누르면 확인을 거둔다. 기다리는 중이 아니면 키를 건드리지 않는다.
   el.addEventListener('keydown', (e: Event) => {
     if ((e as KeyboardEvent).key !== 'Escape' || pendingRemove === null) return;
