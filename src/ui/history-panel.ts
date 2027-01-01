@@ -152,17 +152,18 @@ export function createHistoryPanel(
     list.replaceChildren(
       ...ctl.rows().map((row) => {
         const li = document.createElement('li');
+        const line = historyRowText(row, now); // 0134: 한 줄 글자를 행마다 1번만 만든다.
         const text = document.createElement('span');
-        text.textContent = historyRowText(row, now);
+        text.textContent = line;
         const back = document.createElement('button');
         back.type = 'button';
         back.textContent = '복원';
-        back.setAttribute('aria-label', `${historyRowText(row, now)} 복원`); // 0098
+        back.setAttribute('aria-label', `${line} 복원`); // 0098
         back.addEventListener('click', () => void run(() => ctl.restore(row.id)));
         const del = document.createElement('button');
         del.type = 'button';
         del.textContent = '지우기';
-        del.setAttribute('aria-label', `${historyRowText(row, now)} 지우기`); // 0098
+        del.setAttribute('aria-label', `${line} 지우기`); // 0098
         del.addEventListener('click', () => {
           if (opts.confirmRemove && !opts.confirmRemove()) return;
           void run(() => ctl.remove(row.id));
