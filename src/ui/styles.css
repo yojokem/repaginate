@@ -649,6 +649,9 @@ html, body {
 .rp-zones-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 40vh; overflow-y: auto; }
 .rp-zones-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--rp-border); }
 .rp-zones-list li span { flex: 1 1 160px; min-width: 0; }
+/* 0117: 0116 빈 상태 안내 1줄(rp-zones-hint) 보조 톤. rp-zones-status 동형 · 무료 · 게이트 없음 */
+.rp-zones-hint { margin: 4px 0 8px; font-size: 12px; line-height: 1.5; color: var(--rp-muted); }
+.rp-zones-hint[hidden] { display: none; }
 
 /* 0111: 여백·글자 패널(878). rp-zones 동형: 40px 터치 타깃 · keep-all · 줄바꿈 허용 · 모바일에서 줄지 않음. 무료 · 게이트 없음 */
 .rp-layout { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; flex-shrink: 0; }
