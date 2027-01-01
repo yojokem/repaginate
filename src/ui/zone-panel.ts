@@ -112,6 +112,7 @@ export function createZonePanel(
   const list = document.createElement('ul');
   list.className = 'rp-zones-list';
   list.setAttribute('aria-label', '자유 구역 목록'); // 0106
+  list.hidden = true; // 0121: 구역 0개면 빈 목록을 숨겨 화면낭독기가 '항목 0개 목록'을 읽지 않게 한다.
   // 0116: 구역이 0개일 때만 쓰는 법 1줄을 보인다(목록 뒤 · 기존 순서 유지 · 무료 · 게이트 0).
   const hint = document.createElement('p');
   hint.className = 'rp-zones-hint';
@@ -174,6 +175,7 @@ export function createZonePanel(
     summary.textContent = items.length > 0 ? `자유 구역 · ${items.length}개` : '자유 구역';
     hint.textContent = items.length > 0 ? '' : ZONE_MESSAGES.EMPTY_HINT; // 0116
     hint.hidden = items.length > 0;
+    list.hidden = items.length === 0; // 0121
     if (focusKey) {
       const next = Array.from(list.querySelectorAll('button')).find((b) => b.getAttribute('data-zone-key') === focusKey);
       (next ?? addBtn).focus();
