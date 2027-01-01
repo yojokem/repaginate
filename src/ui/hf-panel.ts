@@ -39,6 +39,13 @@ export function hfFromChoice(header: string, footer: string, numbering: string):
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** 0127: 두 설정이 조판 결과로 같은지(빈 값과 기본 쪽번호는 없음과 같다). */
+export function sameHf(a: HeaderFooterPrefs | undefined, b: HeaderFooterPrefs | undefined): boolean {
+  return (a?.header ?? '') === (b?.header ?? '')
+    && (a?.footerText ?? '') === (b?.footerText ?? '')
+    && (a?.numbering ?? BASE) === (b?.numbering ?? BASE);
+}
+
 function makeInput(label: string): HTMLInputElement {
   const input = document.createElement('input');
   input.type = 'text';
@@ -81,6 +88,11 @@ export function createHfPanel(deps: HfPanelDeps): HfPanel {
   // 글자 입력은 change(Enter·포커스 이탈)에서만 반영한다: 한 글자마다 조판하지 않는다.
   const onChange = (): void => {
     const next = hfFromChoice(headerInput.value, footerInput.value, numSel.value);
+    // 0127: 정화 뒤 값이 지금과 같으면(앞뒤 공백만 더함 등) 다시 조판하지 않고 안내도 띄우지 않는다.
+    if (sameHf(next, deps.getHf())) {
+      refresh();
+      return;
+    }
     deps.setHf(next);
     refresh();
     deps.onStatus(next ? HF_MESSAGES.APPLIED : HF_MESSAGES.RESET);
