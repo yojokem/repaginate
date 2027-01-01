@@ -33,6 +33,13 @@ export const MERGE_MESSAGES = {
   TOO_BIG: (n: number) => `${n}개 파일이 너무 커서(${MAX_INPUT_BYTES.toLocaleString('en-US')} B 초과) 읽지 않고 건너뛰었어요.`,
 } as const;
 
+/** 0145-2 (1066 §6-1 ②㉡): 정상 파일과 너무 큰 파일이 섞이면 두 안내를 함께 보여 준다(추가 장 수가 덮이지 않게). */
+export function mergeReportMessage(addMsg: string, tooBig: number): string {
+  if (!tooBig) return addMsg;
+  const big = MERGE_MESSAGES.TOO_BIG(tooBig);
+  return addMsg ? `${addMsg} ${big}` : big;
+}
+
 /** 0145 (1055 §4-1 ②): 읽기 전 크기 선검사. 1권 합계 상한보다 큰 파일은 text()로 메모리에 올리지 않는다. */
 export async function readMergeInputs(
   files: readonly { name: string; size: number; text: () => Promise<string> }[],
@@ -210,7 +217,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
     void readMergeInputs(files)
       .then(({ inputs, tooBig }) => {
         const msg = inputs.length ? ctl.add(inputs) : '';
-        report(tooBig ? MERGE_MESSAGES.TOO_BIG(tooBig) : msg);
+        report(mergeReportMessage(msg, tooBig));
       })
       .catch(() => report(MERGE_MESSAGES.READ_FAIL))
       .finally(refresh);

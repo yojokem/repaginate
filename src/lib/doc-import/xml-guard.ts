@@ -12,13 +12,16 @@ const FORBIDDEN_DTD_RE = /<![ \t\r\n]*(DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\
 
 const SAFE_EXTERNAL_SCHEME_RE = /^(https?:\/\/|mailto:)/i;
 
-const PREDEFINED_XML_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-};
+// 0145-2 (1066 §6-1 ②㉢): 프로토타입 없는 고정 표. `&constructor;`·`&__proto__;` 같은 이름이 Object.prototype에서 값을 끌어오지 않게 한다.
+const PREDEFINED_XML_ENTITIES: Readonly<Record<string, string>> = Object.freeze(
+  Object.assign(Object.create(null) as Record<string, string>, {
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+  }),
+);
 
 export interface XmlElement {
   /** 전체 태그명 (예: hp:p, a:t) */
@@ -73,7 +76,7 @@ export function decodeStrictXmlEntities(text: string): string {
         throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-5');
       }
       out += String.fromCodePoint(cp);
-    } else if (token in PREDEFINED_XML_ENTITIES) {
+    } else if (Object.prototype.hasOwnProperty.call(PREDEFINED_XML_ENTITIES, token)) {
       out += PREDEFINED_XML_ENTITIES[token];
     } else {
       // S-5: 미선언·외부 엔터티 참조 즉시 거부
