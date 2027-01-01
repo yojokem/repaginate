@@ -25,6 +25,7 @@ export const ZONE_MESSAGES = {
   MISSING: '이 구역을 찾을 수 없어요.',
   BLOCKED: '잠긴 구역이라 고칠 수 없어요. 잠금을 풀면 고칠 수 있어요.',
   CONFIRM_REMOVE_LOCKED: '잠긴 구역이에요. 구역 풀기를 한 번 더 누르면 구역 표시를 풀어요. 본문은 그대로예요.',
+  EMPTY_HINT: "본문에서 묶을 부분을 선택한 뒤 '선택한 부분을 구역으로' 버튼을 누르세요.",
 } as const;
 
 export interface ZoneController {
@@ -106,7 +107,11 @@ export function createZonePanel(
   const list = document.createElement('ul');
   list.className = 'rp-zones-list';
   list.setAttribute('aria-label', '자유 구역 목록'); // 0106
-  el.append(summary, addBtn, status, list);
+  // 0116: 구역이 0개일 때만 쓰는 법 1줄을 보인다(목록 뒤 · 기존 순서 유지 · 무료 · 게이트 0).
+  const hint = document.createElement('p');
+  hint.className = 'rp-zones-hint';
+  hint.textContent = ZONE_MESSAGES.EMPTY_HINT;
+  el.append(summary, addBtn, status, list, hint);
 
   // 0102 (LOW-931-1): 잠긴 구역의 구역 풀기는 패널 안에서 한 번 더 눌러 확인한다(대화상자 없음).
   let pendingRemove: string | null = null;
@@ -153,6 +158,8 @@ export function createZonePanel(
     list.replaceChildren(...items);
     // 0108: 접힌 상태에서도 구역 수가 보이게 한다. 0개면 원래 이름 그대로.
     summary.textContent = items.length > 0 ? `자유 구역 · ${items.length}개` : '자유 구역';
+    hint.textContent = items.length > 0 ? '' : ZONE_MESSAGES.EMPTY_HINT; // 0116
+    hint.hidden = items.length > 0;
     if (focusKey) {
       const next = Array.from(list.querySelectorAll('button')).find((b) => b.getAttribute('data-zone-key') === focusKey);
       (next ?? addBtn).focus();
