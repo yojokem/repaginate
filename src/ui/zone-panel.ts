@@ -187,7 +187,7 @@ export function createZonePanel(
     list.replaceChildren(...items);
     // 0108: 접힌 상태에서도 구역 수가 보이게 한다. 0개면 원래 이름 그대로.
     // 0126: 잠긴 구역이 있으면 접힌 제목에도 잠긴 수를 붙인다(본문이 왜 안 고쳐지는지 펼치지 않아도 보이게). 없으면 0108 그대로.
-    const lockedCount = ctl.rows().filter((z) => z.locked).length;
+    const lockedCount = rows.filter((z) => z.locked).length; // 0128: 한 번 그릴 때 ctl.rows()는 한 번만 부른다(위에서 읽은 rows를 쓴다).
     const lockedPart = lockedCount > 0 ? ` · 잠김 ${lockedCount}개` : '';
     summary.textContent = items.length > 0 ? `자유 구역 · ${items.length}개${lockedPart}` : '자유 구역';
     hint.textContent = items.length > 0 ? '' : ZONE_MESSAGES.EMPTY_HINT; // 0116
