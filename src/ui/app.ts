@@ -13,6 +13,7 @@ import {
 } from '../lib/rpage-io';
 import { loadDraft, saveDraft, wipeAllLocalData } from '../lib/draft-store';
 import { buildTypstPreamble, isProPresetId, PRO_PRESET_BASELINE, PRO_PRESET_IDS, resolvePreset } from '../templates/presets';
+import { createHfPanel } from './hf-panel';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
 import { SaveQueue } from '../lib/save-queue';
 import { TypstWorkerClient, type CompileResult } from '../worker/client';
@@ -516,6 +517,18 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const outlineList = document.createElement('div');
   outlinePanel.append(outlineCaption, outlineList);
   previewWrap.prepend(outlinePanel);
+  // 0112: 머리글·바닥글·쪽번호 패널(878 무료 컨트롤). 무료 100% · 게이트 없음. 기존 fileHf를 바꿔 조판·.rpage 저장에 그대로 싣는다.
+  const hfPanel = createHfPanel({
+    getHf: () => fileHf,
+    setHf: (next) => {
+      fileHf = next;
+      triggerCompile();
+    },
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+  });
+  editorCol.append(hfPanel.el); // 0112
   let outlineItems: ReturnType<typeof buildOutlinePanel>['items'] = [];
   // 0013h LOW-386-2: PDF iframe 안으로는 이동 불가 → 편집기 제목 줄로 이동(주소창 #은 건드리지 않음, 핸드오프 재해석 0).
   outlineList.addEventListener('click', (ev) => {
@@ -842,6 +855,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       textarea.value = imported.markdown;
       resetZones(); // 0105
       triggerCompile();
+      hfPanel.refresh(); // 0112
     } catch (err) {
       showToast('SYNTAX_PARSE_ERROR', err instanceof Error ? err.message : '파일을 불러올 수 없습니다.');
     } finally {

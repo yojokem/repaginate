@@ -630,6 +630,16 @@ html, body {
 .rp-history-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--rp-border); }
 .rp-history-list li span { flex: 1 1 160px; min-width: 0; }
 
+/* 0112: 머리글·바닥글·쪽번호 패널(878 무료 컨트롤). rp-zones 동형: 40px 터치 타깃 · keep-all 줄바꿈 · 행 flex-wrap. 무료 · 게이트 없음 */
+.rp-hf { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; overflow-wrap: anywhere; flex-shrink: 0; }
+.rp-hf summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
+.rp-hf summary::before { content: "\25B8"; margin-right: 6px; }
+.rp-hf[open] > summary::before { content: "\25BE"; }
+.rp-hf summary::-webkit-details-marker { display: none; }
+.rp-hf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.rp-hf-row input { box-sizing: border-box; min-height: 40px; flex: 1 1 160px; min-width: 0; padding: 0 8px; }
+.rp-hf-row select { box-sizing: border-box; min-height: 40px; }
+
 /* 0101: 자유 구역 패널(0100) 스타일. 0098 rp-history 동형: 40px 터치 타깃 · keep-all 줄바꿈 · 행 flex-wrap. 무료 · 게이트 없음 · 미배선 */
 .rp-zones { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; overflow-wrap: anywhere; }
 .rp-zones summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
