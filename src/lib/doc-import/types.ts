@@ -132,6 +132,8 @@ export interface DocImportSuccess {
   sectionCount: number;
   externalRelCount: number;
   metrics: DocImportSafeMetrics;
+  /** 0141: 64 KiB 한도로 뒷부분을 잘랐으면 true(잘리지 않았으면 키 없음) */
+  truncated?: boolean;
 }
 
 /** S-11: 에러 6종 정본 매핑 결과 (스택·내부 경로·원문 노출 0) */

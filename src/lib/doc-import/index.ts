@@ -206,6 +206,7 @@ export async function parseLocalOfficeDocument(
       sectionCount,
       externalRelCount,
       metrics: buildDocImportMetricMeta(format, bytes.byteLength),
+      ...(finalMarkdown.length !== markdown.length ? { truncated: true } : {}), // 0141
     };
   } catch (err) {
     return toSafeDocImportFailure(err);

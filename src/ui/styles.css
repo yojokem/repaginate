@@ -640,6 +640,13 @@ html, body {
 .rp-hf-row input { box-sizing: border-box; min-height: 40px; flex: 1 1 160px; min-width: 0; padding: 0 8px; }
 .rp-hf-row select { box-sizing: border-box; min-height: 40px; }
 
+/* 0141: 가져오기 요약 패널. 0137 검토 패널 동형: 40px 터치 타깃 · keep-all · 행 flex-wrap. 무료 · 게이트 없음 */
+.rp-import-report { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--rp-border); border-radius: 6px; font-size: 14px; word-break: keep-all; }
+.rp-import-report-sum { margin: 0 0 4px; }
+.rp-import-report ul { margin: 0 0 4px; padding-left: 20px; }
+.rp-import-report-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-import-report-row button { min-height: 40px; }
+
 /* 0101: 자유 구역 패널(0100) 스타일. 0098 rp-history 동형: 40px 터치 타깃 · keep-all 줄바꿈 · 행 flex-wrap. 무료 · 게이트 없음 · 미배선 */
 .rp-zones { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; overflow-wrap: anywhere; }
 .rp-zones summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; }

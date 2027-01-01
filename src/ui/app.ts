@@ -48,6 +48,8 @@ import { idbHistoryStorage } from '../lib/version-history-idb';
 import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
 import { parseLocalOfficeDocumentInWorker } from '../lib/doc-import';
 import { createHwp5Adapter } from '../lib/doc-import/hwp5-adapter'; // 0140
+import { createImportReportController, createImportReportPanel } from './import-report'; // 0141
+import type { DocImportResult } from '../lib/doc-import/types';
 
 const ENCODER = new TextEncoder();
 // Alt+1/2/3 단축키·기본 버튼은 무료 3종 고정. Pro 3종 버튼은 gate.isPro(ENABLE_PRO_UI 포함)일 때만 보인다(0079).
@@ -560,7 +562,29 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       statusEl.textContent = msg;
     },
   });
+  // 0141: 가져오기 품질 리포트 + 제목 자동 인식 복구(무료 · 게이트 없음).
+  const importReportCtl = createImportReportController({
+    getText: () => textarea.value,
+    canSetText: (next) => {
+      const d = diffTextEdit(textarea.value, next);
+      return !d || !zoneCtl.guard(d.edit);
+    },
+    setText: (next) => {
+      userInteracted = true;
+      textarea.value = next;
+      syncZonesAfterInput();
+      syncReviewAfterInput();
+      triggerCompile();
+    },
+  });
+  const importReport = createImportReportPanel(importReportCtl, {
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+    onChange: () => {},
+  });
   editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el, reviewPanel.el); // 0137
+  editorCol.append(importReport.el); // 0141
   editorCol.append(layoutPanel.el); // 0111
   main.append(editorCol, previewWrap, helpOverlay);
 
@@ -922,9 +946,11 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       // 0139: .hwpx·.pptx는 본문 글만 옮긴다. 서식·meta·layout·hf는 기본값으로 돌린다.
       try {
         statusEl.textContent = OFFICE_IMPORT_MESSAGES.READING;
-        const out = await importOfficeFile(file, file.name, (f, n) =>
-          parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true, hwpxAdapter: createHwp5Adapter() }),
-        );
+        let raw: DocImportResult | null = null; // 0141: 리포트 신호(잘림 · 외부 연결)만 읽는다
+        const out = await importOfficeFile(file, file.name, async (f, n) => {
+          raw = await parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true, hwpxAdapter: createHwp5Adapter() });
+          return raw;
+        });
         if (!out.ok) {
           statusEl.textContent = '';
           showToast(out.code, out.message);
@@ -939,7 +965,13 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         resetZones(); // 0105
         triggerCompile();
         hfPanel.refresh(); // 0112
-        statusEl.textContent = out.message;
+        const sig = raw as DocImportResult | null;
+        const quiet = importReport.show(out.markdown, {
+          truncated: Boolean(sig?.ok && sig.truncated),
+          externalLinks: sig?.ok ? sig.externalRelCount : 0,
+          textOnly: true,
+        }); // 0141
+        statusEl.textContent = quiet ? `${out.message} ${quiet}` : out.message;
       } finally {
         fileInput.value = '';
       }
@@ -959,6 +991,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       resetZones(); // 0105
       triggerCompile();
       hfPanel.refresh(); // 0112
+      if (/\.(md|txt)$/i.test(file.name)) {
+        const quiet = importReport.show(imported.markdown); // 0141: .md·.txt도 같은 요약
+        if (quiet) statusEl.textContent = `${file.name} 파일을 불러왔습니다. ${quiet}`;
+      } else {
+        importReport.hide();
+      }
     } catch (err) {
       showToast('SYNTAX_PARSE_ERROR', err instanceof Error ? err.message : '파일을 불러올 수 없습니다.');
     } finally {
