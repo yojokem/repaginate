@@ -1,0 +1,209 @@
+// 0138 (1031 FEATURE-SPRINT Track1 · 1034 §5-1 ①): 여러 원고 합치기(842 §3 화이트리스트 4번 배치·병합) UI 실배선.
+// - 게이트 신설 0: app.ts의 gate.isPro를 getIsPro로 받는다. ENABLE_PRO_UI=false(v0.1) 동안 패널은 hidden.
+// - 파일 고르기(.md/.txt 여러 개) -> 순서 정하기(위로·아래로·빼기) -> 장 순서·합계 바이트 미리보기 -> 1권 .rpage 내려받기.
+// - 편집기 본문·Zone·검토 목록은 건드리지 않는다(내려받기만). .rpage 스키마 0 · 의존성 0 · 네트워크 0 · 글자는 textContent만.
+import { MAX_INPUT_BYTES } from '../core/transpile';
+import {
+  compareMergeNames,
+  exportMergedBook,
+  mergeDocuments,
+  MAX_MERGE_FILES,
+  MERGE_FAIL_MESSAGES,
+  type MergeInput,
+} from '../lib/merge-docs';
+import type { HeaderFooterPrefs, LayoutPrefs, PresetId } from '../lib/rpage-io';
+
+export interface MergeDeps {
+  getIsPro: () => boolean;
+  getPreset: () => PresetId;
+  getLayout: () => LayoutPrefs | undefined;
+  getHf: () => HeaderFooterPrefs | undefined;
+  download: (json: string, fileName: string) => void;
+  now?: () => Date;
+}
+
+export const MERGE_MESSAGES = {
+  NOT_PRO: 'Pro에서 여러 원고를 1권으로 합칠 수 있어요.',
+  SKIPPED: '.md·.txt 파일만 합칠 수 있어요. 다른 파일은 건너뛰었어요.',
+  ADDED: (n: number) => `원고 ${n}개를 목록에 올렸어요.`,
+  CLEARED: '합칠 목록을 비웠어요.',
+  DONE: (n: number) => `${n}개 장을 1권 .rpage로 내려받았어요.`,
+  READ_FAIL: '파일을 읽지 못했어요. 다시 골라 주세요.',
+  EMPTY_LIST: '합칠 원고를 골라 주세요.',
+} as const;
+
+const ACCEPT_RE = /\.(md|markdown|txt)$/i;
+
+/** 고를 수 있는 파일인지(확장자 기준). */
+export function isMergeableName(name: string): boolean {
+  return ACCEPT_RE.test(name);
+}
+
+/** DOM 없는 컨트롤러(테스트 대상). 목록 순서가 곧 장 순서다. */
+export function createMergeController(deps: MergeDeps) {
+  let items: MergeInput[] = [];
+  const move = (i: number, d: -1 | 1): boolean => {
+    const j = i + d;
+    if (i < 0 || i >= items.length || j < 0 || j >= items.length) return false;
+    const next = items.slice();
+    [next[i], next[j]] = [next[j], next[i]];
+    items = next;
+    return true;
+  };
+  return {
+    items: (): readonly MergeInput[] => items,
+    /** 새 파일은 파일명순으로 정렬해 목록 뒤에 붙인다. 같은 이름은 새 내용으로 바꾼다. */
+    add(inputs: readonly MergeInput[]): string {
+      if (!deps.getIsPro()) return MERGE_MESSAGES.NOT_PRO;
+      const ok = inputs.filter((d) => isMergeableName(d.name));
+      const fresh = ok.slice().sort(compareMergeNames);
+      const kept = items.filter((d) => !fresh.some((f) => f.name === d.name));
+      items = [...kept, ...fresh];
+      if (ok.length < inputs.length) return MERGE_MESSAGES.SKIPPED;
+      return ok.length ? MERGE_MESSAGES.ADDED(ok.length) : MERGE_MESSAGES.EMPTY_LIST;
+    },
+    up: (i: number) => move(i, -1),
+    down: (i: number) => move(i, 1),
+    remove(i: number): boolean {
+      if (i < 0 || i >= items.length) return false;
+      items = items.filter((_, k) => k !== i);
+      return true;
+    },
+    clear(): string {
+      items = [];
+      return MERGE_MESSAGES.CLEARED;
+    },
+    /** 미리보기: 장 순서와 합계 바이트. 실패면 사유 문구. */
+    preview(): { chapters: string[]; bytes: number; message: string | null } {
+      if (items.length === 0) return { chapters: [], bytes: 0, message: null };
+      const r = mergeDocuments(items, { order: 'given' });
+      if (r.ok) return { chapters: r.chapters, bytes: r.bytes, message: null };
+      return { chapters: [], bytes: r.bytes, message: MERGE_FAIL_MESSAGES[r.reason] };
+    },
+    exportBook(): string {
+      if (!deps.getIsPro()) return MERGE_MESSAGES.NOT_PRO;
+      if (items.length === 0) return MERGE_MESSAGES.EMPTY_LIST;
+      const r = exportMergedBook(items, {
+        preset: deps.getPreset(),
+        layout: deps.getLayout(),
+        hf: deps.getHf(),
+        now: deps.now?.(),
+        order: 'given',
+      });
+      if (!r.ok) return r.message;
+      deps.download(r.json, r.fileName);
+      return MERGE_MESSAGES.DONE(r.chapters.length);
+    },
+  };
+}
+
+/** 기본 내려받기: exportRpage와 같은 Blob 경로(Safari 0바이트 방지 60초 뒤 해제). */
+export function downloadRpageJson(json: string, fileName: string): void {
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function btn(text: string, label?: string): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = text;
+  if (label) b.setAttribute('aria-label', label);
+  return b;
+}
+
+export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => void) {
+  const ctl = createMergeController(deps);
+  const el = document.createElement('details');
+  el.className = 'rp-brand-kit rp-merge'; // CSS 0: 브랜드 키트 패널 스타일 재사용
+  el.hidden = true;
+  const summary = document.createElement('summary');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.md,.markdown,.txt';
+  fileInput.multiple = true;
+  fileInput.hidden = true;
+  const addBtn = btn('원고 추가');
+  const list = document.createElement('ol');
+  list.className = 'rp-history';
+  const preview = document.createElement('p');
+  preview.className = 'rp-merge-preview';
+  const clearBtn = btn('모두 빼기');
+  const exportBtn = btn('1권 .rpage 내려받기');
+  const live = document.createElement('span');
+  live.className = 'rp-brand-kit-status';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  const body = document.createElement('div');
+  body.className = 'rp-brand-kit-body';
+  body.append(addBtn, fileInput, list, preview, clearBtn, exportBtn, live);
+  el.append(summary, body);
+
+  const report = (msg: string) => {
+    if (!msg) return;
+    live.textContent = msg;
+    onStatus(msg);
+  };
+
+  function refresh(): void {
+    const items = ctl.items();
+    summary.textContent = items.length ? `여러 원고 합치기 · ${items.length}개` : '여러 원고 합치기';
+    list.replaceChildren(
+      ...items.map((d, i) => {
+        const li = document.createElement('li');
+        const span = document.createElement('span');
+        span.textContent = `${i + 1}. ${d.name}`;
+        const up = btn('위로', `${d.name} 위로`);
+        const down = btn('아래로', `${d.name} 아래로`);
+        const rm = btn('빼기', `${d.name} 빼기`);
+        up.disabled = i === 0;
+        down.disabled = i === items.length - 1;
+        up.addEventListener('click', () => ctl.up(i) && refresh());
+        down.addEventListener('click', () => ctl.down(i) && refresh());
+        rm.addEventListener('click', () => ctl.remove(i) && refresh());
+        li.append(span, up, down, rm);
+        return li;
+      }),
+    );
+    list.hidden = items.length === 0;
+    const p = ctl.preview();
+    preview.textContent =
+      items.length === 0
+        ? `.md·.txt 원고를 ${MAX_MERGE_FILES}개까지 골라 1권으로 합쳐요.`
+        : p.message ??
+          `장 순서: ${p.chapters.join(' · ')} · 합계 ${p.bytes.toLocaleString('en-US')} / ${MAX_INPUT_BYTES.toLocaleString('en-US')} B`;
+    clearBtn.disabled = items.length === 0;
+    exportBtn.disabled = items.length === 0 || p.message !== null;
+  }
+
+  addBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const files = Array.from(fileInput.files ?? []);
+    fileInput.value = '';
+    if (files.length === 0) return;
+    void Promise.all(files.map(async (f) => ({ name: f.name, text: isMergeableName(f.name) ? await f.text() : '' })))
+      .then((inputs) => report(ctl.add(inputs)))
+      .catch(() => report(MERGE_MESSAGES.READ_FAIL))
+      .finally(refresh);
+  });
+  clearBtn.addEventListener('click', () => {
+    report(ctl.clear());
+    refresh();
+  });
+  exportBtn.addEventListener('click', () => report(ctl.exportBook()));
+  refresh();
+
+  return {
+    el,
+    /** gate 변경 시 호출. Pro가 아니면 숨긴다. */
+    sync(): void {
+      el.hidden = !deps.getIsPro();
+    },
+  };
+}

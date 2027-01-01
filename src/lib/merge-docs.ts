@@ -26,6 +26,11 @@ export type MergeResult =
 const H1_RE = /^#\s+\S/m;
 const FENCE_RE = /^\s*(```|~~~)/;
 
+/** 파일명순(숫자 인식) 비교. 병합 패널이 파일을 추가할 때도 같은 규칙으로 처음 순서를 잡는다. */
+export function compareMergeNames(a: { name: string }, b: { name: string }): number {
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+}
+
 /** 파일명에서 확장자를 떼고 장 제목으로 쓴다. 비어 있으면 "Chapter N". */
 export function chapterTitle(name: string, index: number): string {
   const base = name.replace(/^.*[\\/]/, '').replace(/\.(md|markdown|txt)$/i, '').trim();
@@ -55,14 +60,15 @@ function hasTopHeading(text: string): boolean {
  * H1이 없는 원고에는 파일명 기반 H1을 붙여 목차(outline)에 장이 잡히게 한다.
  * 합계가 MAX_INPUT_BYTES(65,536 B)를 넘으면 잘라내지 않고 거부한다.
  */
-export function mergeDocuments(inputs: readonly MergeInput[]): MergeResult {
+export function mergeDocuments(inputs: readonly MergeInput[], opts: { order?: 'name' | 'given' } = {}): MergeResult {
   const docs = inputs
     .map((d) => ({ name: d.name, text: normalizeText(d.text) }))
     .filter((d) => d.text.length > 0);
   if (docs.length === 0) return { ok: false, reason: 'empty', bytes: 0 };
   if (docs.length > MAX_MERGE_FILES) return { ok: false, reason: 'too-many', bytes: 0 };
 
-  docs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  // 0138: 병합 패널에서 사용자가 정한 순서를 지키려면 order: 'given'. 기본은 기존대로 파일명순.
+  if (opts.order !== 'given') docs.sort(compareMergeNames);
 
   const chapters: string[] = [];
   const parts = docs.map((d, i) => {
@@ -98,9 +104,9 @@ export function mergedBookFileName(now: Date = new Date()): string {
 
 export function exportMergedBook(
   inputs: readonly MergeInput[],
-  opts: { preset: PresetId; layout?: LayoutPrefs; hf?: HeaderFooterPrefs; now?: Date },
+  opts: { preset: PresetId; layout?: LayoutPrefs; hf?: HeaderFooterPrefs; now?: Date; order?: 'name' | 'given' },
 ): MergedBookResult {
-  const merged = mergeDocuments(inputs);
+  const merged = mergeDocuments(inputs, { order: opts.order });
   if (!merged.ok) {
     return { ok: false, reason: merged.reason, message: MERGE_FAIL_MESSAGES[merged.reason], bytes: merged.bytes };
   }

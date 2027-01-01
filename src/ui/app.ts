@@ -29,6 +29,7 @@ import {
 import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
 import { createBrandKitPanel } from './brand-kit-panel';
+import { createMergePanel, downloadRpageJson } from './merge-panel';
 import { createLayoutPanel } from './layout-panel';
 import { createKitStore } from '../lib/brand-kit';
 import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
@@ -304,6 +305,23 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   );
   header.insertBefore(brandKitPanel.el, themeToggle.el);
   brandKitPanel.sync();
+
+  // 0138: 여러 원고 합치기(842 §3 4번 배치·병합). gate.isPro일 때만 보인다. ENABLE_PRO_UI=false(v0.1)에서는 항상 hidden.
+  // 편집기 본문은 건드리지 않고 현재 판형·여백·머리글/바닥글로 1권 .rpage를 내려받는다.
+  const mergePanel = createMergePanel(
+    {
+      getIsPro: () => gate.isPro,
+      getPreset: () => preset,
+      getLayout: () => fileLayout,
+      getHf: () => fileHf,
+      download: downloadRpageJson,
+    },
+    (msg) => {
+      statusEl.textContent = msg;
+    },
+  );
+  header.insertBefore(mergePanel.el, themeToggle.el);
+  mergePanel.sync();
 
   // 3) 본문 워크스페이스 (네이티브 <textarea> + A4 미리보기 data-testid="preview-canvas")
   const main = document.createElement('main');
@@ -782,6 +800,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         gate = resolveFeatureGate(true);
         syncPresetButtons(); // 0079: Pro 판형 버튼 노출 + 보존해 둔 Pro preset 복귀
         brandKitPanel.sync(); // 0087
+        mergePanel.sync(); // 0138
         triggerCompile();
       }
       return res;
