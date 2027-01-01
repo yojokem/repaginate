@@ -28,6 +28,7 @@ import {
 import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
 import { createBrandKitPanel } from './brand-kit-panel';
+import { createLayoutPanel } from './layout-panel';
 import { createKitStore } from '../lib/brand-kit';
 import { readCachedLicense, validatePolarLicenseKey } from '../lib/polar-license';
 import { resolvePrefillTarget, stripCheckoutIdFromUrl } from '../lib/prefill';
@@ -490,7 +491,19 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     zoneText = textarea.value;
     zonePanel.refresh();
   };
+  // 0111: 여백·글자 패널(878 무료 컨트롤). 무료 100% · 게이트 없음. 기존 fileLayout을 바꿔 조판·.rpage 저장에 그대로 싣는다.
+  const layoutPanel = createLayoutPanel({
+    getLayout: () => fileLayout,
+    setLayout: (next) => {
+      fileLayout = next;
+      triggerCompile();
+    },
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+  });
   editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el);
+  editorCol.append(layoutPanel.el); // 0111
   main.append(editorCol, previewWrap, helpOverlay);
 
   // 0013c 연결: 목차 패널(353 시안 H1~H3) · Rescue Badge 자리. outlineToHtml은 이스케이프 완료 HTML만 돌려준다.
@@ -823,6 +836,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       fileMeta = imported.meta; // 0038: 화면 노출 0, 다음 .rpage 저장에 그대로 싣기만
       fileLayout = imported.layout; // 0081: .md/.txt는 없음 -> 기본값 복귀
       fileHf = imported.hf;
+      layoutPanel.refresh(); // 0111
       pendingPresetNotice = proFallbackNotice(preset, gate.isPro);
       syncPresetButtons();
       textarea.value = imported.markdown;

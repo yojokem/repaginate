@@ -640,6 +640,15 @@ html, body {
 .rp-zones-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--rp-border); }
 .rp-zones-list li span { flex: 1 1 160px; min-width: 0; }
 
+/* 0111: 여백·글자 패널(878). rp-zones 동형: 40px 터치 타깃 · keep-all · 줄바꿈 허용 · 모바일에서 줄지 않음. 무료 · 게이트 없음 */
+.rp-layout { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; flex-shrink: 0; }
+.rp-layout summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
+.rp-layout summary::before { content: "\25B8"; margin-right: 6px; }
+.rp-layout[open] > summary::before { content: "\25BE"; }
+.rp-layout summary::-webkit-details-marker { display: none; }
+.rp-layout-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.rp-layout select { box-sizing: border-box; min-height: 40px; padding: 0 8px; }
+
 /* 0104 (937 OBS-933-1 · OBS-937-1): display:flex로 사라진 summary 펼침 표시를 글자로 되살리고(닫힘 \25B8 · 펼침 \25BE, Safari 기본 마커는 숨겨 이중 표시 0), 320px에서 패널을 펼쳐도 서식 막대가 눌리지 않게 한다. 무료 · 게이트 없음 */
 .rp-history summary::before, .rp-zones summary::before { content: "\25B8"; margin-right: 6px; }
 .rp-history[open] > summary::before, .rp-zones[open] > summary::before { content: "\25BE"; }
