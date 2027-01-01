@@ -27,7 +27,7 @@ describe('0131 review rejectAll stale leftovers', () => {
     expect(ctl.pending().map((x) => x.id)).toEqual(['b']);
   });
 
-  it('keeps ALL_REJECTED and skips setText when nothing changes text', () => {
+  it('skips setText and reports STALE when nothing changes text', () => {
     let text = 'abc';
     let sets = 0;
     const ctl = createReviewController({ getText: () => text, setText: (t) => { text = t; sets++; } });
@@ -35,6 +35,11 @@ describe('0131 review rejectAll stale leftovers', () => {
     text = 'zzz';
     expect(ctl.rejectAll()).toBe(REVIEW_MESSAGES.STALE);
     expect(sets).toBe(0);
+  });
+
+  it('keeps ALL_REJECTED when every item is rejected', () => {
+    let text = 'zzz';
+    let sets = 0;
     const ctl2 = createReviewController({ getText: () => text, setText: (t) => { text = t; sets++; } });
     expect(ctl2.add(item('c', 0, 'zzz', 'y'))).toBeNull();
     expect(ctl2.rejectAll()).toBe(REVIEW_MESSAGES.ALL_REJECTED);
