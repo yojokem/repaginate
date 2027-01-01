@@ -87,6 +87,10 @@ export function createLayoutPanel(deps: LayoutPanelDeps): LayoutPanel {
   };
   marginSel.addEventListener('change', onChange);
   fontSel.addEventListener('change', onChange);
+  // 0136: 접었다 펼 때 지금 값으로 다시 맞춘다(hf 패널 0112와 같은 규칙). 표시만, 조판·안내 0.
+  el.addEventListener('toggle', () => {
+    if ((el as HTMLDetailsElement).open) refresh();
+  });
   refresh();
   return { el, refresh };
 }
