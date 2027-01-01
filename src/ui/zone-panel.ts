@@ -105,6 +105,7 @@ export function createZonePanel(
   status.setAttribute('aria-live', 'polite');
   const list = document.createElement('ul');
   list.className = 'rp-zones-list';
+  list.setAttribute('aria-label', '자유 구역 목록'); // 0106
   el.append(summary, addBtn, status, list);
 
   // 0102 (LOW-931-1): 잠긴 구역의 구역 풀기는 패널 안에서 한 번 더 눌러 확인한다(대화상자 없음).
@@ -118,6 +119,9 @@ export function createZonePanel(
   addBtn.addEventListener('click', () => say(ctl.add(opts.getSelection(), opts.textLength())));
 
   function refresh(): void {
+    // 0106: 목록을 다시 그려도 누르던 버튼의 키보드 포커스를 잃지 않는다. 행이 사라지면 추가 버튼으로 옮긴다.
+    const active = document.activeElement as HTMLElement | null | undefined;
+    const focusKey = active && typeof list.contains === 'function' && list.contains(active) ? active.getAttribute('data-zone-key') : null;
     const items = ctl.rows().map((z) => {
       const li = document.createElement('li');
       const text = document.createElement('span');
@@ -126,11 +130,14 @@ export function createZonePanel(
       lockBtn.type = 'button';
       lockBtn.textContent = z.locked ? '잠금 풀기' : '잠그기';
       lockBtn.setAttribute('aria-label', `${zoneRowText(z)} ${lockBtn.textContent}`);
+      lockBtn.setAttribute('aria-pressed', String(Boolean(z.locked))); // 0106
+      lockBtn.setAttribute('data-zone-key', `${z.id}:lock`);
       lockBtn.addEventListener('click', () => say(ctl.toggleLock(z.id)));
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       rmBtn.textContent = '구역 풀기';
       rmBtn.setAttribute('aria-label', `${zoneRowText(z)} 구역 풀기`);
+      rmBtn.setAttribute('data-zone-key', `${z.id}:rm`);
       rmBtn.addEventListener('click', () => {
         if (z.locked && pendingRemove !== z.id) {
           pendingRemove = z.id;
@@ -143,6 +150,10 @@ export function createZonePanel(
       return li;
     });
     list.replaceChildren(...items);
+    if (focusKey) {
+      const next = Array.from(list.querySelectorAll('button')).find((b) => b.getAttribute('data-zone-key') === focusKey);
+      (next ?? addBtn).focus();
+    }
   }
 
   return { el, refresh };
