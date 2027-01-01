@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from '../../src/ui/office-import';
+import type { DocImportResult } from '../../src/lib/doc-import/types';
+
+const blob = new Blob(['x']);
+const ok = (markdown: string): DocImportResult =>
+  ({ ok: true, format: 'hwpx', markdown, typst: '', sectionCount: 1, externalRelCount: 0, metrics: {} }) as unknown as DocImportResult;
+
+describe('0139 office import wiring', () => {
+  it('accepts only .hwpx and .pptx names (case-insensitive), not .hwp/.ppt/.pptm', () => {
+    expect(isOfficeImportName('A.HWPX')).toBe(true);
+    expect(isOfficeImportName('deck.pptx')).toBe(true);
+    for (const n of ['a.hwp', 'a.ppt', 'a.pptm', 'a.md', 'a.rpage']) expect(isOfficeImportName(n)).toBe(false);
+  });
+
+  it('success returns markdown and a done message with the file name', async () => {
+    const out = await importOfficeFile(blob, '보고서.hwpx', async () => ok('# 제목\n\n본문'));
+    expect(out).toEqual({ ok: true, markdown: '# 제목\n\n본문', message: OFFICE_IMPORT_MESSAGES.DONE('보고서.hwpx') });
+  });
+
+  it('parser failure keeps its catalog code and safe message', async () => {
+    const out = await importOfficeFile(blob, 'a.pptx', async () => ({ ok: false, errorCode: 'INPUT_TOO_LARGE', safeMessage: 'too big' }));
+    expect(out).toEqual({ ok: false, code: 'INPUT_TOO_LARGE', message: 'too big' });
+  });
+
+  it('empty body is a failure with the EMPTY message', async () => {
+    const out = await importOfficeFile(blob, 'a.hwpx', async () => ok('  \n '));
+    expect(out).toEqual({ ok: false, code: 'SYNTAX_PARSE_ERROR', message: OFFICE_IMPORT_MESSAGES.EMPTY });
+  });
+
+  it('app.ts wires the worker parser into the open-file input', () => {
+    const src = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
+    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx'; // 0139");
+    expect(src).toContain('parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true })');
+    expect(src).toContain('if (isOfficeImportName(file.name)) {');
+    const mod = readFileSync(new URL('../../src/ui/office-import.ts', import.meta.url), 'utf8');
+    expect(mod).not.toMatch(/innerHTML|fetch\(|indexedDB|localStorage/);
+  });
+});

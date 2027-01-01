@@ -1,0 +1,33 @@
+// 0139: .hwpx·.pptx 가져오기 실배선 (doc-import 정본 모듈 재사용). 무료 100% · 게이트 없음 · .rpage schema 0.
+// 파싱은 Web Worker 격리(S-6, 10초 상한) + 네트워크 0(S-1). 실패는 ERROR_CATALOG 6종으로만 알린다(S-11).
+// .hwp(5.0 바이너리)는 본문 어댑터 미연결이라 이번 슬라이스에서 받지 않는다(accept 제외).
+import type { ErrorCode } from '../lib/errors';
+import type { DocImportResult } from '../lib/doc-import/types';
+
+export const OFFICE_IMPORT_EXTS = ['.hwpx', '.pptx'] as const;
+
+export const OFFICE_IMPORT_MESSAGES = {
+  READING: '문서를 읽는 중입니다.',
+  DONE: (name: string): string => `${name}의 글을 불러왔습니다. 서식은 본문 글만 옮깁니다.`,
+  EMPTY: '문서에서 옮길 글을 찾지 못했습니다.',
+} as const;
+
+export function isOfficeImportName(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return OFFICE_IMPORT_EXTS.some((ext) => n.endsWith(ext));
+}
+
+export type OfficeImportOutcome =
+  | { ok: true; markdown: string; message: string }
+  | { ok: false; code: ErrorCode; message: string };
+
+export type OfficeParser = (file: Blob, filename: string) => Promise<DocImportResult>;
+
+export async function importOfficeFile(file: Blob, filename: string, parse: OfficeParser): Promise<OfficeImportOutcome> {
+  const result = await parse(file, filename);
+  if (!result.ok) return { ok: false, code: result.errorCode, message: result.safeMessage };
+  if (result.markdown.trim().length === 0) {
+    return { ok: false, code: 'SYNTAX_PARSE_ERROR', message: OFFICE_IMPORT_MESSAGES.EMPTY };
+  }
+  return { ok: true, markdown: result.markdown, message: OFFICE_IMPORT_MESSAGES.DONE(filename) };
+}

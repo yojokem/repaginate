@@ -45,6 +45,8 @@ import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-pan
 import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
 import { createReviewController, createReviewPanel } from './review-panel';
 import { idbHistoryStorage } from '../lib/version-history-idb';
+import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
+import { parseLocalOfficeDocumentInWorker } from '../lib/doc-import';
 
 const ENCODER = new TextEncoder();
 // Alt+1/2/3 단축키·기본 버튼은 무료 3종 고정. Pro 3종 버튼은 gate.isPro(ENABLE_PRO_UI 포함)일 때만 보인다(0079).
@@ -247,7 +249,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.rpage,.md,.txt';
+  fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx'; // 0139
   fileInput.hidden = true;
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
@@ -915,6 +917,33 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
+    if (isOfficeImportName(file.name)) {
+      // 0139: .hwpx·.pptx는 본문 글만 옮긴다. 서식·meta·layout·hf는 기본값으로 돌린다.
+      try {
+        statusEl.textContent = OFFICE_IMPORT_MESSAGES.READING;
+        const out = await importOfficeFile(file, file.name, (f, n) =>
+          parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true }),
+        );
+        if (!out.ok) {
+          statusEl.textContent = '';
+          showToast(out.code, out.message);
+          return;
+        }
+        userInteracted = true;
+        fileMeta = undefined;
+        fileLayout = undefined;
+        fileHf = undefined;
+        layoutPanel.refresh(); // 0111
+        textarea.value = out.markdown;
+        resetZones(); // 0105
+        triggerCompile();
+        hfPanel.refresh(); // 0112
+        statusEl.textContent = out.message;
+      } finally {
+        fileInput.value = '';
+      }
+      return;
+    }
     try {
       const imported = await importLocalFile(file);
       userInteracted = true;
