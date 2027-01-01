@@ -108,6 +108,7 @@ export function createZonePanel(
   const status = document.createElement('p');
   status.className = 'rp-zones-status';
   status.setAttribute('aria-live', 'polite');
+  status.setAttribute('aria-atomic', 'true'); // 0120: 상태줄이 바뀌면 문장 전체를 한 번에 읽는다.
   const list = document.createElement('ul');
   list.className = 'rp-zones-list';
   list.setAttribute('aria-label', '자유 구역 목록'); // 0106
