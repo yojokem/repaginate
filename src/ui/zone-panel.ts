@@ -149,7 +149,13 @@ export function createZonePanel(
     // 0106: 목록을 다시 그려도 누르던 버튼의 키보드 포커스를 잃지 않는다. 행이 사라지면 추가 버튼으로 옮긴다.
     const active = document.activeElement as HTMLElement | null | undefined;
     const focusKey = active && typeof list.contains === 'function' && list.contains(active) ? active.getAttribute('data-zone-key') : null;
-    const items = ctl.rows().map((z) => {
+    const rows = ctl.rows();
+    // 0125: 기다리던 구역이 바깥에서 사라지면(파일 열기 등 resetZones) 확인을 거두고 남은 확인 안내도 지운다.
+    if (pendingRemove !== null && !rows.some((z) => z.id === pendingRemove)) {
+      pendingRemove = null;
+      if (status.textContent === ZONE_MESSAGES.CONFIRM_REMOVE_LOCKED) status.textContent = '';
+    }
+    const items = rows.map((z) => {
       const li = document.createElement('li');
       const text = document.createElement('span');
       text.textContent = zoneRowText(z);
