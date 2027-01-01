@@ -666,7 +666,7 @@ html, body {
 .rp-find-count { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
 /* 0147 (1065 OBS-1065-2): 640px 이하에서 찾기 패널이 편집 열 맨 위에 붙어 따라오고, 높이는 화면 40%까지만 쓴다(넘치면 패널 안에서 스크롤). 편집창과 닫기 버튼이 밀려나지 않는다. 40px 터치 타깃 유지 · 641px 이상 불변 · 무료 · 게이트 없음 */
 @media (max-width: 640px) {
-  .rp-find:not([hidden]) { position: sticky; top: 0; z-index: 2; background: var(--rp-surface); max-height: 40vh; overflow-y: auto; padding: 6px; margin: 0 0 6px; }
+  .rp-find:not([hidden]) { position: sticky; top: 0; z-index: 2; background: var(--rp-surface); max-height: 40vh; overflow-y: auto; padding: 6px; margin: 0 0 6px; flex-shrink: 0; }
   .rp-find-row { gap: 4px; margin: 0 0 4px; }
   .rp-find-btn { padding: 0 8px; }
   .rp-find-opt { font-size: 13px; }

@@ -424,6 +424,7 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
   };
   const syncLater = debounce(syncNow, FIND_DEBOUNCE_MS);
   const sync = (): void => syncLater.call();
+  q.addEventListener('input', sync); // 0151 (BUG-1081-1): 0144에서 빠진 찾기칸 입력 배선 복원. 150 ms 디바운스 경유
   const refreshLater = debounce(() => guarded(() => ctl.refresh()), FIND_DEBOUNCE_MS);
   r.addEventListener('input', () => ctl.setState({ replacement: r.value }));
   for (const c of [re.box, cs.box, sel.box]) c.addEventListener('change', syncNow);
