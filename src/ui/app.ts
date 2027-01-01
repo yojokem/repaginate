@@ -1035,7 +1035,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         });
         if (!out.ok) {
           statusEl.textContent = '';
-          showToast(out.code, out.message);
+          if (out.noticeOnly) showNotice(out.message); // 0148 OBS-1066-1: 64 KB 절단 버튼 없이 안내만
+          else showToast(out.code, out.message);
           return;
         }
         userInteracted = true;

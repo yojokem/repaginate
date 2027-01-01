@@ -10,6 +10,8 @@ export const OFFICE_IMPORT_MESSAGES = {
   READING: '문서를 읽는 중입니다.',
   DONE: (name: string): string => `${name}의 글을 불러왔습니다. 서식은 본문 글만 옮깁니다.`,
   EMPTY: '문서에서 옮길 글을 찾지 못했습니다.',
+  // 0148 OBS-1066-1: 가져오기 단계의 크기·압축비 거부는 조판 64 KB 한도와 원인이 다르다. 절단 버튼 없이 안내만 한다.
+  TOO_LARGE: '문서가 너무 크거나 압축 구조가 비정상이라 안전을 위해 열지 않았어요. 파일을 나눠 저장한 뒤 다시 불러와 주세요.',
 } as const;
 
 export function isOfficeImportName(name: string): boolean {
@@ -19,13 +21,18 @@ export function isOfficeImportName(name: string): boolean {
 
 export type OfficeImportOutcome =
   | { ok: true; markdown: string; message: string }
-  | { ok: false; code: ErrorCode; message: string };
+  | { ok: false; code: ErrorCode; message: string; noticeOnly?: boolean };
 
 export type OfficeParser = (file: Blob, filename: string) => Promise<DocImportResult>;
 
 export async function importOfficeFile(file: Blob, filename: string, parse: OfficeParser): Promise<OfficeImportOutcome> {
   const result = await parse(file, filename);
-  if (!result.ok) return { ok: false, code: result.errorCode, message: result.safeMessage };
+  if (!result.ok) {
+    if (result.errorCode === 'INPUT_TOO_LARGE') {
+      return { ok: false, code: 'INPUT_TOO_LARGE', message: OFFICE_IMPORT_MESSAGES.TOO_LARGE, noticeOnly: true };
+    }
+    return { ok: false, code: result.errorCode, message: result.safeMessage };
+  }
   if (result.markdown.trim().length === 0) {
     return { ok: false, code: 'SYNTAX_PARSE_ERROR', message: OFFICE_IMPORT_MESSAGES.EMPTY };
   }

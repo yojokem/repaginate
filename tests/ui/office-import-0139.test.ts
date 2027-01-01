@@ -21,8 +21,9 @@ describe('0139 office import wiring', () => {
   });
 
   it('parser failure keeps its catalog code and safe message', async () => {
-    const out = await importOfficeFile(blob, 'a.pptx', async () => ({ ok: false, errorCode: 'INPUT_TOO_LARGE', safeMessage: 'too big' }));
-    expect(out).toEqual({ ok: false, code: 'INPUT_TOO_LARGE', message: 'too big' });
+    // 0148: INPUT_TOO_LARGE는 전용 안내로 바뀌므로 다른 코드로 보존 동작을 확인한다.
+    const out = await importOfficeFile(blob, 'a.pptx', async () => ({ ok: false, errorCode: 'COMPILE_TIMEOUT', safeMessage: 'slow' }));
+    expect(out).toEqual({ ok: false, code: 'COMPILE_TIMEOUT', message: 'slow' });
   });
 
   it('empty body is a failure with the EMPTY message', async () => {
