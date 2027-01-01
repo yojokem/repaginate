@@ -150,6 +150,8 @@ export function createZonePanel(
       return li;
     });
     list.replaceChildren(...items);
+    // 0108: 접힌 상태에서도 구역 수가 보이게 한다. 0개면 원래 이름 그대로.
+    summary.textContent = items.length > 0 ? `자유 구역 · ${items.length}개` : '자유 구역';
     if (focusKey) {
       const next = Array.from(list.querySelectorAll('button')).find((b) => b.getAttribute('data-zone-key') === focusKey);
       (next ?? addBtn).focus();
