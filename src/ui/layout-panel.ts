@@ -31,6 +31,12 @@ export function layoutFromChoice(margin: string, font: string): LayoutPrefs | un
   return { marginMm: m ?? LAYOUT_DEFAULT_MARGIN, fontPt: f ?? LAYOUT_DEFAULT_FONT };
 }
 
+/** 0129: 같은 조판이면 true(없음은 없음끼리만 같다). 바뀐 것 없는 change에 재조판·안내를 생략하려고 쓴다. */
+export function sameLayout(a: LayoutPrefs | undefined, b: LayoutPrefs | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.marginMm === b.marginMm && a.fontPt === b.fontPt;
+}
+
 function makeSelect(label: string, values: readonly number[], unit: string): HTMLSelectElement {
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', label);
@@ -70,6 +76,11 @@ export function createLayoutPanel(deps: LayoutPanelDeps): LayoutPanel {
   };
   const onChange = (): void => {
     const next = layoutFromChoice(marginSel.value, fontSel.value);
+    // 0129: 한쪽만 '기본'으로 돌려 가운데 값이 그대로인 경우 등 실제 값이 같으면 선택만 되돌리고 끝낸다(재조판·안내 0).
+    if (sameLayout(next, deps.getLayout())) {
+      refresh();
+      return;
+    }
     deps.setLayout(next);
     refresh();
     deps.onStatus(next ? LAYOUT_MESSAGES.APPLIED : LAYOUT_MESSAGES.RESET);
