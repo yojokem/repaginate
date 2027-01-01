@@ -136,6 +136,7 @@ export function createZonePanel(
   el.addEventListener('keydown', (e: Event) => {
     if ((e as KeyboardEvent).key !== 'Escape' || pendingRemove === null) return;
     e.preventDefault();
+    e.stopPropagation?.(); // 0123: 확인을 거둔 Esc가 앱 전역 Esc(도움말 닫기·토스트 숨김)로 번지지 않게 한다.
     say(ZONE_REMOVE_CANCELLED);
   });
 
