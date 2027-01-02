@@ -3,9 +3,11 @@
 // - locked는 사용자가 건 구역 잠금(Pro 잠금 아님). 구역 없는 문서는 편집 차단 0.
 import {
   addZone,
+  isAiEditAllowed,
   isEditBlocked,
   rebaseZones,
   removeZone,
+  setZoneAiEdit,
   setZoneLocked,
   type DocZones,
   type ZoneDef,
@@ -24,6 +26,9 @@ export const ZONE_MESSAGES = {
   UNLOCKED: '구역 잠금을 풀었어요.',
   MISSING: '이 구역을 찾을 수 없어요.',
   BLOCKED: '잠긴 구역이라 고칠 수 없어요. 잠금을 풀면 고칠 수 있어요.',
+  AI_ON: 'AI가 이 구역을 고칠 수 있게 허용했어요.',
+  AI_OFF: 'AI 편집 허용을 껐어요.',
+  AI_BLOCKED: 'AI 편집이 허용된 구역이 아니라 고칠 수 없어요.',
   CONFIRM_REMOVE_LOCKED: '잠긴 구역이에요. 구역 풀기를 한 번 더 누르면 구역 표시를 풀어요. 본문은 그대로예요.',
   EMPTY_HINT: "본문에서 묶을 부분을 선택한 뒤 '선택한 부분을 구역으로' 버튼을 누르세요.",
 } as const;
@@ -33,8 +38,12 @@ export interface ZoneController {
   add(sel: TextRange, textLength: number, kind?: ZoneKind, label?: string): string;
   remove(id: string): string;
   toggleLock(id: string): string;
+  /** F-15: 구역의 AI 편집 허용 켜고 끄기(기본 false). */
+  toggleAiEdit(id: string): string;
   /** 편집 전 확인. 막히면 메시지, 아니면 null */
   guard(edit: TextRange): string | null;
+  /** F-15: AI가 보내는 편집 전 확인. 허용 구역이 아니면 메시지, 허용이면 null */
+  aiGuard(edit: TextRange): string | null;
   /** 편집 후 오프셋 재계산 */
   applyEdit(edit: TextRange, insertedLength: number): void;
   rows(): ZoneDef[];
@@ -67,7 +76,16 @@ export function createZoneController(initial?: DocZones, newId: () => string = d
       state = r.doc;
       return z.locked ? ZONE_MESSAGES.UNLOCKED : ZONE_MESSAGES.LOCKED;
     },
+    toggleAiEdit(id) {
+      const z = state?.zones.find((x) => x.id === id);
+      if (!z) return ZONE_MESSAGES.MISSING;
+      const r = setZoneAiEdit(state, id, !z.aiEdit);
+      if (!r.ok) return fail(r.reason);
+      state = r.doc;
+      return z.aiEdit ? ZONE_MESSAGES.AI_OFF : ZONE_MESSAGES.AI_ON;
+    },
     guard: (edit) => (isEditBlocked(state, edit) ? ZONE_MESSAGES.BLOCKED : null),
+    aiGuard: (edit) => (isAiEditAllowed(state, edit) ? null : ZONE_MESSAGES.AI_BLOCKED),
     applyEdit(edit, insertedLength) {
       state = rebaseZones(state, edit, insertedLength);
     },
@@ -89,7 +107,8 @@ export const ZONE_REMOVE_CANCELLED = '구역 풀기를 그만뒀어요. 구역�
 export function zoneRowText(z: ZoneDef): string {
   const name = z.label ? `${z.label} · ` : '';
   const lock = z.locked ? ' · 잠김' : '';
-  return `${name}${KIND_NAMES[z.kind] ?? z.kind} · ${z.range.end - z.range.start}자${lock}`;
+  const ai = !z.locked && z.aiEdit ? ' · AI 편집 허용' : '';
+  return `${name}${KIND_NAMES[z.kind] ?? z.kind} · ${z.range.end - z.range.start}자${lock}${ai}`;
 }
 
 let hintSeq = 0; // 0119: 패널이 여러 개여도 설명 id가 겹치지 않게 한다.
@@ -167,6 +186,15 @@ export function createZonePanel(
       lockBtn.setAttribute('aria-pressed', String(Boolean(z.locked))); // 0106
       lockBtn.setAttribute('data-zone-key', `${z.id}:lock`);
       lockBtn.addEventListener('click', () => say(ctl.toggleLock(z.id)));
+      // F-15: 구역의 AI 편집 허용 토글. 잠긴 구역은 AI도 편집 불가(canAiEditZone)이므로 비활성화한다.
+      const aiBtn = document.createElement('button');
+      aiBtn.type = 'button';
+      aiBtn.textContent = z.aiEdit ? 'AI 편집 끄기' : 'AI 편집 허용';
+      aiBtn.setAttribute('aria-label', `${line} ${aiBtn.textContent}`);
+      aiBtn.setAttribute('aria-pressed', String(Boolean(z.aiEdit) && !z.locked));
+      aiBtn.setAttribute('data-zone-key', `${z.id}:ai`);
+      aiBtn.disabled = Boolean(z.locked);
+      aiBtn.addEventListener('click', () => say(ctl.toggleAiEdit(z.id)));
       const rmBtn = document.createElement('button');
       rmBtn.type = 'button';
       // 0109: 잠긴 구역의 풀기 확인을 기다리는 동안 버튼 글자로도 알린다(상태줄만 보지 않아도 된다).
@@ -182,7 +210,7 @@ export function createZonePanel(
         }
         say(ctl.remove(z.id));
       });
-      li.append(text, lockBtn, rmBtn);
+      li.append(text, lockBtn, rmBtn, aiBtn);
       return li;
     });
     list.replaceChildren(...items);

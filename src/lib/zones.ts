@@ -132,6 +132,37 @@ export function canAiEditZone(doc: DocZones | undefined, zoneId: string): boolea
   return !!z && z.aiEdit === true && z.locked !== true;
 }
 
+/**
+ * F-15 실배선: 편집 구간(edit)을 AI가 고쳐도 되는지 판정(순수). edit을 완전히 포함하는 구역이 있고
+ * 그 구역이 canAiEditZone이어야 true. 구역 밖·잠긴 구역·aiEdit 미설정 구역·Zone 없는 문서는 항상 false
+ * (기본 차단 · Pro 게이트 아님 · 무료 100%).
+ */
+export function isAiEditAllowed(doc: DocZones | undefined, edit: TextRange): boolean {
+  if (!doc) return false;
+  const z = doc.zones.find((x) => x.range.start <= edit.start && edit.end <= x.range.end);
+  return !!z && canAiEditZone(doc, z.id);
+}
+
+/** 구역의 자유 편집 모드(표시용): locked가 최우선, 그다음 aiEdit, 나머지는 free. */
+export type ZoneMode = 'free' | 'locked' | 'ai-only';
+export function zoneMode(z: ZoneDef): ZoneMode {
+  if (z.locked) return 'locked';
+  if (z.aiEdit) return 'ai-only';
+  return 'free';
+}
+
+/** 사용자가 건 AI 편집 허용(기본 false). locked 구역은 canAiEditZone에서 항상 불허로 계산된다. */
+export function setZoneAiEdit(doc: DocZones | undefined, id: string, aiEdit: boolean): ZoneOpResult {
+  const zones = doc?.zones ?? [];
+  if (!zones.some((x) => x.id === id)) return { ok: false, reason: 'missing' };
+  const next = zones.map((x) => {
+    if (x.id !== id) return x;
+    const { aiEdit: _drop, ...rest } = x;
+    return aiEdit ? { ...rest, aiEdit: true } : rest;
+  });
+  return { ok: true, doc: { version: 1, zones: next } };
+}
+
 export type ZoneOpResult = { ok: true; doc: DocZones | undefined } | { ok: false; reason: 'invalid' | 'overlap' | 'limit' | 'duplicate' | 'missing' };
 
 /** 구역 추가(순수). 겹침·중복 id·상한은 거부하고 원본은 그대로. */
