@@ -81,6 +81,7 @@ export function isMergeableName(name: string): boolean {
 /** DOM 없는 컨트롤러(테스트 대상). 목록 순서가 곧 장 순서다. */
 export function createMergeController(deps: MergeDeps) {
   let items: MergeInput[] = [];
+  let toc = false; // 0156: 맨 앞 목차 쪽(기본 끔)
   const move = (i: number, d: -1 | 1): boolean => {
     const j = i + d;
     if (i < 0 || i >= items.length || j < 0 || j >= items.length) return false;
@@ -101,6 +102,11 @@ export function createMergeController(deps: MergeDeps) {
       if (ok.length < inputs.length) return MERGE_MESSAGES.SKIPPED;
       return ok.length ? MERGE_MESSAGES.ADDED(ok.length) : MERGE_MESSAGES.EMPTY_LIST;
     },
+    toc: (): boolean => toc,
+    /** 0156: 1권 맨 앞에 목차 쪽을 넣을지. */
+    setToc(on: boolean): void {
+      toc = on;
+    },
     up: (i: number) => move(i, -1),
     down: (i: number) => move(i, 1),
     remove(i: number): boolean {
@@ -113,11 +119,11 @@ export function createMergeController(deps: MergeDeps) {
       return MERGE_MESSAGES.CLEARED;
     },
     /** 미리보기: 장 순서와 합계 바이트. 실패면 사유 문구. */
-    preview(): { chapters: string[]; bytes: number; message: string | null } {
-      if (items.length === 0) return { chapters: [], bytes: 0, message: null };
-      const r = mergeDocuments(items, { order: 'given' });
-      if (r.ok) return { chapters: r.chapters, bytes: r.bytes, message: null };
-      return { chapters: [], bytes: r.bytes, message: MERGE_FAIL_MESSAGES[r.reason] };
+    preview(): { chapters: string[]; toc: string[]; bytes: number; message: string | null } {
+      if (items.length === 0) return { chapters: [], toc: [], bytes: 0, message: null };
+      const r = mergeDocuments(items, { order: 'given', toc });
+      if (r.ok) return { chapters: r.chapters, toc: toc ? r.toc : [], bytes: r.bytes, message: null };
+      return { chapters: [], toc: [], bytes: r.bytes, message: MERGE_FAIL_MESSAGES[r.reason] };
     },
     exportBook(): string {
       if (!deps.getIsPro()) return MERGE_MESSAGES.NOT_PRO;
@@ -128,6 +134,7 @@ export function createMergeController(deps: MergeDeps) {
         hf: deps.getHf(),
         now: deps.now?.(),
         order: 'given',
+        toc,
       });
       if (!r.ok) return r.message;
       deps.download(r.json, r.fileName);
@@ -173,6 +180,12 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
   list.className = 'rp-history-list rp-merge-list'; // 0149: 번호는 span 1회만(list-style none) · 상단선 없음 · 행 gap 6px (OBS-1056-1·2)
   const preview = document.createElement('p');
   preview.className = 'rp-merge-preview';
+  // 0156: 맨 앞 목차 쪽 켜기(체크박스, 기본 끔). CSS 0: label 안에 input을 둔다.
+  const tocLabel = document.createElement('label');
+  const tocBox = document.createElement('input');
+  tocBox.type = 'checkbox';
+  tocBox.checked = false;
+  tocLabel.append(tocBox, document.createTextNode(' 맨 앞에 목차 쪽 넣기'));
   const clearBtn = btn('모두 빼기');
   const exportBtn = btn('1권 .rpage 내려받기');
   const live = document.createElement('span');
@@ -181,7 +194,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
   live.setAttribute('aria-live', 'polite');
   const body = document.createElement('div');
   body.className = 'rp-brand-kit-body';
-  body.append(addBtn, fileInput, list, preview, clearBtn, exportBtn, live);
+  body.append(addBtn, fileInput, list, tocLabel, preview, clearBtn, exportBtn, live);
   el.append(summary, body);
 
   const report = (msg: string) => {
@@ -216,7 +229,8 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
       items.length === 0
         ? `.md·.txt 원고를 ${MAX_MERGE_FILES}개까지 골라 1권으로 합쳐요.`
         : p.message ??
-          `장 순서: ${p.chapters.join(' · ')} · 합계 ${p.bytes.toLocaleString('en-US')} / ${MAX_INPUT_BYTES.toLocaleString('en-US')} B`;
+          `${p.toc.length ? '목차 쪽 + ' : ''}장 순서: ${p.chapters.join(' · ')} · 합계 ${p.bytes.toLocaleString('en-US')} / ${MAX_INPUT_BYTES.toLocaleString('en-US')} B`;
+    tocLabel.hidden = items.length === 0;
     clearBtn.disabled = items.length === 0;
     exportBtn.disabled = items.length === 0 || p.message !== null;
   }
@@ -233,6 +247,10 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
       })
       .catch(() => report(MERGE_MESSAGES.READ_FAIL))
       .finally(refresh);
+  });
+  tocBox.addEventListener('change', () => {
+    ctl.setToc(tocBox.checked);
+    refresh();
   });
   clearBtn.addEventListener('click', () => {
     report(ctl.clear());

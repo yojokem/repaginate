@@ -20,7 +20,7 @@ export const MAX_MERGE_FILES = 20;
 export const MERGE_SEPARATOR = '\n\n<!-- pagebreak -->\n\n';
 
 export type MergeResult =
-  | { ok: true; markdown: string; bytes: number; chapters: string[] }
+  | { ok: true; markdown: string; bytes: number; chapters: string[]; toc: string[] }
   | { ok: false; reason: 'empty' | 'too-many' | 'too-large'; bytes: number };
 
 const H1_RE = /^#\s+\S/m;
@@ -42,17 +42,26 @@ function normalizeText(text: string): string {
   return text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
 }
 
-/** 코드 펜스 밖에 H1이 있는지 확인한다. */
-function hasTopHeading(text: string): boolean {
+/** 코드 펜스 밖 첫 H1의 글자(없으면 null). */
+function firstTopHeading(text: string): string | null {
   let inFence = false;
   for (const line of text.split('\n')) {
     if (FENCE_RE.test(line)) {
       inFence = !inFence;
       continue;
     }
-    if (!inFence && H1_RE.test(line)) return true;
+    if (!inFence && H1_RE.test(line)) return line.replace(/^#\s+/, '').replace(/\s+#+\s*$/, '').trim();
   }
-  return false;
+  return null;
+}
+
+// 0156 (1043 P1 병합 패널 TOC): 1권 맨 앞 목차 쪽 제목. 목차 쪽은 장으로 세지 않는다.
+export const MERGE_TOC_TITLE = '목차';
+
+/** 0156: 장 제목 목록으로 목차 쪽 마크다운을 만든다(번호 목록). 제목 안 줄바꿈·제어문자는 지운다. */
+export function buildMergeToc(titles: readonly string[]): string {
+  const lines = titles.map((t, i) => `${i + 1}. ${t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()}`);
+  return `# ${MERGE_TOC_TITLE}\n\n${lines.join('\n')}`;
 }
 
 /**
@@ -60,7 +69,10 @@ function hasTopHeading(text: string): boolean {
  * H1이 없는 원고에는 파일명 기반 H1을 붙여 목차(outline)에 장이 잡히게 한다.
  * 합계가 MAX_INPUT_BYTES(65,536 B)를 넘으면 잘라내지 않고 거부한다.
  */
-export function mergeDocuments(inputs: readonly MergeInput[], opts: { order?: 'name' | 'given' } = {}): MergeResult {
+export function mergeDocuments(
+  inputs: readonly MergeInput[],
+  opts: { order?: 'name' | 'given'; toc?: boolean } = {},
+): MergeResult {
   const docs = inputs
     .map((d) => ({ name: d.name, text: normalizeText(d.text) }))
     .filter((d) => d.text.length > 0);
@@ -71,15 +83,20 @@ export function mergeDocuments(inputs: readonly MergeInput[], opts: { order?: 'n
   if (opts.order !== 'given') docs.sort(compareMergeNames);
 
   const chapters: string[] = [];
+  const toc: string[] = [];
   const parts = docs.map((d, i) => {
     const title = chapterTitle(d.name, i);
     chapters.push(title);
-    return hasTopHeading(d.text) ? d.text : `# ${title}\n\n${d.text}`;
+    const h1 = firstTopHeading(d.text);
+    toc.push(h1 || title);
+    return h1 !== null ? d.text : `# ${title}\n\n${d.text}`;
   });
+  // 0156: toc가 켜지면 맨 앞에 목차 쪽 1장을 두고 쪽 나눔으로 장과 가른다. 바이트 상한은 목차 포함으로 잰다.
+  if (opts.toc) parts.unshift(buildMergeToc(toc));
   const markdown = parts.join(MERGE_SEPARATOR) + '\n';
   const bytes = utf8Bytes(markdown);
   if (bytes > MAX_INPUT_BYTES) return { ok: false, reason: 'too-large', bytes };
-  return { ok: true, markdown, bytes, chapters };
+  return { ok: true, markdown, bytes, chapters, toc };
 }
 
 // 0089 (875·879·885 §5-2): 1권 Export. 병합 결과를 .rpage 한 권으로 직렬화하는 순수 함수.
@@ -104,9 +121,9 @@ export function mergedBookFileName(now: Date = new Date()): string {
 
 export function exportMergedBook(
   inputs: readonly MergeInput[],
-  opts: { preset: PresetId; layout?: LayoutPrefs; hf?: HeaderFooterPrefs; now?: Date; order?: 'name' | 'given' },
+  opts: { preset: PresetId; layout?: LayoutPrefs; hf?: HeaderFooterPrefs; now?: Date; order?: 'name' | 'given'; toc?: boolean },
 ): MergedBookResult {
-  const merged = mergeDocuments(inputs, { order: opts.order });
+  const merged = mergeDocuments(inputs, { order: opts.order, toc: opts.toc });
   if (!merged.ok) {
     return { ok: false, reason: merged.reason, message: MERGE_FAIL_MESSAGES[merged.reason], bytes: merged.bytes };
   }
