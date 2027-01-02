@@ -11,7 +11,8 @@ import {
   MERGE_FAIL_MESSAGES,
   type MergeInput,
 } from '../lib/merge-docs';
-import type { HeaderFooterPrefs, LayoutPrefs, PresetId } from '../lib/rpage-io';
+import { parseRpage, type HeaderFooterPrefs, type LayoutPrefs, type PresetId } from '../lib/rpage-io';
+import { buildRpageV2, RPAGE_MIME } from '../lib/rpage-v2';
 import { createDisclosure } from './disclosure';
 
 export interface MergeDeps {
@@ -153,10 +154,16 @@ export function createMergeController(deps: MergeDeps) {
   };
 }
 
-/** 기본 내려받기: exportRpage와 같은 Blob 경로(Safari 0바이트 방지 60초 뒤 해제). */
-export function downloadRpageJson(json: string, fileName: string): void {
-  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
+/** 1334 (축1): 병합본(v1 JSON)을 단일 저장과 같은 v2(ZIP) 컨테이너로 바꾼다. */
+export async function mergedBookToV2(json: string, now?: Date): Promise<Uint8Array> {
+  const { preset, markdown, layout, hf } = parseRpage(json);
+  return buildRpageV2({ preset, markdown, layout, hf }, now);
+}
+
+/** 기본 내려받기: exportRpageV2와 같은 Blob 경로(Safari 0바이트 방지 60초 뒤 해제). */
+export async function downloadMergedBook(json: string, fileName: string): Promise<void> {
+  const bytes = await mergedBookToV2(json);
+  const url = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: RPAGE_MIME }));
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;

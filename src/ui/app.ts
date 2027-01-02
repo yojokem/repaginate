@@ -32,7 +32,7 @@ import { createMobileMore } from './mobile-more';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
 import { createAppBetaBadge, createBetaProGateNote } from './beta-notice';
 import { createBrandKitPanel } from './brand-kit-panel';
-import { createMergePanel, downloadRpageJson } from './merge-panel';
+import { createMergePanel, downloadMergedBook } from './merge-panel';
 import { createLayoutPanel } from './layout-panel';
 import { createPreflightPanel } from './preflight';
 import { createKitStore } from '../lib/brand-kit';
@@ -362,7 +362,10 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       getPreset: () => preset,
       getLayout: () => fileLayout,
       getHf: () => fileHf,
-      download: downloadRpageJson,
+      download: (json, fileName) => {
+        // 1334: 성공 문구가 먼저 뜨므로, 만들기에 실패하면 사유로 덮는다.
+        void downloadMergedBook(json, fileName).catch((err) => showNotice(saveFailMessage(err)));
+      },
     },
     (msg) => {
       statusEl.textContent = msg;
