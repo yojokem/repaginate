@@ -626,6 +626,19 @@ html, body {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
+/* 축6: 모바일 하단 탭(편집·미리보기·구역). 641px 이상에서는 탭을 숨기고 배치 불변 */
+.rp-tabs { display: none; }
+@media (max-width: 640px) {
+  .rp-tabs { display: grid; grid-template-columns: repeat(3, 1fr); flex: 0 0 auto; border-top: 1px solid var(--rp-border); background: var(--rp-surface); padding-bottom: env(safe-area-inset-bottom); }
+  .rp-tabs button { min-height: 48px; border: 0; background: transparent; color: var(--rp-muted); font: inherit; cursor: pointer; }
+  .rp-tabs button[aria-pressed="true"] { color: var(--rp-text); font-weight: 700; border-top: 2px solid currentColor; }
+  .rp-workspace { grid-template-rows: minmax(0, 1fr); }
+  .rp-shell[data-rp-tab="edit"] .rp-preview,
+  .rp-shell[data-rp-tab="preview"] .rp-editor-col,
+  .rp-shell[data-rp-tab="zones"] .rp-preview { display: none; }
+  .rp-shell[data-rp-tab="zones"] .rp-editor-col > :not(.rp-zones) { display: none; }
+}
+
 /* 0013c 연결: 목차 패널 · Rescue Badge (팔레트 변수만 사용) */
 .rp-preview { position: relative; }
 .rp-outline {

@@ -27,6 +27,7 @@ import {
   resolveInAppUiPolicy,
 } from '../lib/mobile-env';
 import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
+import { createMobileTabs } from './mobile-tabs';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
 import { createAppBetaBadge, createBetaProGateNote } from './beta-notice';
 import { createBrandKitPanel } from './brand-kit-panel';
@@ -830,6 +831,11 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   footer.append(statusEl, saveHint, badgeSlot, byteCounter, wipeBtn);
 
   shell.append(header, main, toast, footer);
+  shell.appendChild(
+    createMobileTabs(document, shell, (tab) => {
+      if (tab === 'zones') (zonePanel.el as HTMLDetailsElement).open = true;
+    }),
+  ); // 축6
   root.appendChild(shell);
   theme.set(theme.mode(), false); // 0043: 방금 만든 브랜드 source에 현재 모드 반영
 
