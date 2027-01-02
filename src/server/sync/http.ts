@@ -48,6 +48,7 @@ export const SID_RE = /^[A-Za-z0-9_-]{22,}$/; // MED-348-8
 export const RATE = {
   authIp: { windowMs: 10 * 60_000, limit: 5 }, // 로그인 IP 해시당 5회/10분
   authEmail: { windowMs: 3_600_000, limit: 3 }, // 이메일 HMAC당 3회/시간
+  authGlobal: { windowMs: 86_400_000, limit: 100 }, // 0184 (1222 §3 ①): 전체 발송 하루 100통(메일 발송 비용·평판 방어, 고정비 $0)
   put: { windowMs: 3_600_000, limit: 60 }, // /sync PUT 계정당 60회/시간
 } as const;
 
@@ -127,7 +128,7 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
     return judgeRate((await d.store.rateHit(await H(key), w)) - 1, rule.limit) === 429;
   }
 
-  return async (req) => {
+  const handle = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
     const r = matchRoute(req.method, url.pathname);
     if (!r) return err(404, 'not_found');
@@ -144,6 +145,8 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
         const eh = await H(`email:${email}`);
         // MED-358-1: IP 해시 5회/10분 · 이메일 HMAC 3회/시간(304·311)
         if ((ip && (await overLimit(`rate:ip:${ip}`, RATE.authIp))) || (await overLimit(`rate:e:${eh}`, RATE.authEmail))) return err(429, 'rate_limited');
+        // 0184: IP·이메일 판정을 통과한 요청만 전역 일일 상한을 센다(막힌 시도가 전역 몫을 갉아먹지 않게). 응답은 같은 429.
+        if (await overLimit('rate:auth:global', RATE.authGlobal)) return err(429, 'rate_limited');
         const token = b64url(random(32));
         await d.store.putMagicToken(await H(`tok:${token}`), eh, now() + LIMITS.magicLinkTtlMin * 60_000);
         await d.mailer.sendMagicLink(email, token);
@@ -221,5 +224,11 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
       }
     }
     return err(404, 'not_found');
+  };
+  // 0184 (1222 §3 ④ · LOW-1222-5): Pages Functions 응답에는 _headers가 붙지 않으므로 모든 API 응답에 nosniff를 직접 단다.
+  return async (req) => {
+    const res = await handle(req);
+    res.headers.set('X-Content-Type-Options', 'nosniff');
+    return res;
   };
 }
