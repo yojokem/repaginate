@@ -76,7 +76,15 @@ export function createHfPanel(deps: HfPanelDeps): HfPanel {
   numLabel.textContent = '쪽번호';
   const row = document.createElement('div');
   row.className = 'rp-hf-row';
-  row.append(headerInput, footerInput, numLabel, numSel);
+  // 0167: 세 칸을 한 번에 비우는 '기본으로' 버튼. 이미 기본이면 눌러도 조판·안내 없음.
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'rp-hf-reset';
+  resetBtn.textContent = '기본으로';
+  resetBtn.setAttribute('aria-label', '머리글·바닥글·쪽번호를 기본으로');
+  // styles.css 무터치(0160~0166 접촉 파일): 40px 터치 타깃은 style 속성으로 준다(CSP style-src 'unsafe-inline' 허용 범위).
+  resetBtn.setAttribute('style', 'min-height:40px;box-sizing:border-box;padding:0 10px');
+  row.append(headerInput, footerInput, numLabel, numSel, resetBtn);
   el.append(summary, row);
 
   const refresh = (): void => {
@@ -100,6 +108,15 @@ export function createHfPanel(deps: HfPanelDeps): HfPanel {
   headerInput.addEventListener('change', onChange);
   footerInput.addEventListener('change', onChange);
   numSel.addEventListener('change', onChange);
+  resetBtn.addEventListener('click', () => {
+    if (deps.getHf() === undefined) {
+      refresh();
+      return;
+    }
+    deps.setHf(undefined);
+    refresh();
+    deps.onStatus(HF_MESSAGES.RESET);
+  });
   el.addEventListener('toggle', () => {
     if ((el as HTMLDetailsElement).open) refresh();
   });
