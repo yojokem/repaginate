@@ -66,6 +66,8 @@ export function countMarkdown(md: string): ImportCounts {
       inTable = false;
     }
     if (/^\[\^[^\]]+\]:/.test(line)) footnotes += 1;
+    // 0160 OBS-1114-1: .docx 가져오기는 각주를 인라인 ^[...]로 넣으므로 함께 센다(인라인 코드 안은 제외).
+    footnotes += (line.replace(/`[^`]*`/g, '').match(/\^\[[^\]]+\]/g) ?? []).length;
     images += (line.match(/!\[[^\]]*\]\([^)]*\)/g) ?? []).length;
     if (/^\s*(?:[-*+]|\d+[.)])\s+\S/.test(line)) listItems += 1;
   }
