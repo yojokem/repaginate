@@ -135,6 +135,7 @@ describe('Plan A P-A3 & P-A4 — analytics reddit/prefill & Pro $29 SSOT', () =>
     const res = await onRequestPost({
       request: new Request('https://repaginate.app/e', {
         method: 'POST',
+        headers: { Origin: 'https://repaginate.app' },
         body: JSON.stringify(payload),
       }),
       env: { FUNNEL_AE: { writeDataPoint } },

@@ -8,7 +8,7 @@ const TAIL = '"}';
 async function post(body: string) {
   const writeDataPoint = vi.fn();
   const res = await onRequestPost({
-    request: new Request('https://repaginate.pages.dev/e', { method: 'POST', body }),
+    request: new Request('https://repaginate.pages.dev/e', { method: 'POST', headers: { Origin: 'https://repaginate.app' }, body }),
     env: { FUNNEL_AE: { writeDataPoint } },
   });
   return { status: res.status, writes: writeDataPoint.mock.calls.length };

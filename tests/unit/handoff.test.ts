@@ -54,7 +54,7 @@ describe('322 §2 — src 화이트리스트 ext·obsidian', () => {
     for (const src of ['ext', 'obsidian', 'vscode']) {
       const points: string[][] = [];
       const env = { FUNNEL_AE: { writeDataPoint: (p: { blobs?: string[] }) => points.push(p.blobs ?? []) } };
-      const request = new Request('https://repaginate.app/e', { method: 'POST', body: JSON.stringify({ ev: 'page_view', src }) });
+      const request = new Request('https://repaginate.app/e', { method: 'POST', headers: { Origin: 'https://repaginate.app' }, body: JSON.stringify({ ev: 'page_view', src }) });
       const res = await onRequestPost({ request, env });
       expect(res.status).toBe(204);
       expect(points[0][4]).toBe(src === 'vscode' ? 'other' : src);

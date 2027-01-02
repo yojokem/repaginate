@@ -4,7 +4,7 @@ import { onRequestPost } from '../../functions/e';
 function makeReq(body: string): Request {
   return new Request('https://repaginate.pages.dev/e', {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8', Origin: 'https://repaginate.app' },
     body,
   });
 }

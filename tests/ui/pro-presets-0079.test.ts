@@ -42,7 +42,7 @@ describe('0079 Pro 판형 배선', () => {
       expect(buildSafePayload('preset_change', { preset: id }).preset).toBe(id);
       const writeDataPoint = vi.fn();
       await onRequestPost({
-        request: new Request('https://repaginate.pages.dev/e', { method: 'POST', body: JSON.stringify({ ev: 'preset_change', preset: id }) }),
+        request: new Request('https://repaginate.pages.dev/e', { method: 'POST', headers: { Origin: 'https://repaginate.app' }, body: JSON.stringify({ ev: 'preset_change', preset: id }) }),
         env: { FUNNEL_AE: { writeDataPoint } },
       });
       expect(JSON.stringify(writeDataPoint.mock.calls[0][0])).toContain(id);
