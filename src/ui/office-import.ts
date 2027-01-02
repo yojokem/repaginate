@@ -16,7 +16,18 @@ export const OFFICE_IMPORT_MESSAGES = {
   // 0148 OBS-1066-1: 가져오기 단계의 크기·압축비 거부는 조판 64 KB 한도와 원인이 다르다. 절단 버튼 없이 안내만 한다.
   REJECTED: '매크로가 든 문서나 예전 오피스 형식은 열지 않아요. .docx·.pptx로 저장한 뒤 다시 불러와 주세요. 지금 원고는 그대로 둡니다.', // 0158
   TOO_LARGE: '문서가 너무 크거나 압축 구조가 비정상이라 안전을 위해 열지 않았어요. 파일을 나눠 저장한 뒤 다시 불러와 주세요.',
+  // 0161 OBS-1114-2: 매크로·암호 거부가 '브라우저'·'특수 기호' 안내로 보이던 것을 사유대로 알린다.
+  MACRO: '매크로가 든 문서라 안전을 위해 열지 않았어요. 매크로 없는 .docx·.pptx로 저장한 뒤 다시 불러와 주세요. 지금 원고는 그대로 둡니다.',
+  LOCKED: '암호가 걸린 문서라 열 수 없어요. 암호를 푼 뒤 다시 저장해 불러와 주세요. 지금 원고는 그대로 둡니다.',
 } as const;
+
+const OLE2_HEAD = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // 0161: 암호화 Office 패키지는 ZIP이 아닌 OLE2로 싸인다
+
+async function isOle2Wrapped(file: Blob, filename: string): Promise<boolean> {
+  if (filename.trim().toLowerCase().endsWith('.hwp')) return false; // .hwp는 원래 OLE2
+  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  return head.length === 8 && OLE2_HEAD.every((b, i) => head[i] === b);
+}
 
 export function isOfficeImportName(name: string): boolean {
   const n = name.trim().toLowerCase();
@@ -39,6 +50,13 @@ export async function importOfficeFile(file: Blob, filename: string, parse: Offi
   if (!result.ok) {
     if (result.errorCode === 'INPUT_TOO_LARGE') {
       return { ok: false, code: 'INPUT_TOO_LARGE', message: OFFICE_IMPORT_MESSAGES.TOO_LARGE, noticeOnly: true };
+    }
+    // 0161 OBS-1114-2: 브라우저가 정상인데 온 UNSUPPORTED_BROWSER는 매크로 거부(S-10)다. 잘못된 '지원 환경 확인' 버튼 없이 안내만.
+    if (result.errorCode === 'UNSUPPORTED_BROWSER' && typeof DecompressionStream === 'function') {
+      return { ok: false, code: 'UNSUPPORTED_BROWSER', message: OFFICE_IMPORT_MESSAGES.MACRO, noticeOnly: true };
+    }
+    if (result.errorCode === 'SYNTAX_PARSE_ERROR' && (await isOle2Wrapped(file, filename))) {
+      return { ok: false, code: 'SYNTAX_PARSE_ERROR', message: OFFICE_IMPORT_MESSAGES.LOCKED, noticeOnly: true };
     }
     return { ok: false, code: result.errorCode, message: result.safeMessage };
   }
