@@ -168,8 +168,8 @@ describe('Plan A P-A3 & P-A4 — analytics reddit/prefill & Pro $29 SSOT', () =>
     expect(html).not.toContain('1초 만에');
     expect(html).not.toContain('100%');
     expect(html).not.toMatch(/\bclean\b/i);
-    expect(html).toContain('content="#FAF8F3" media="(prefers-color-scheme: light)"');
-    expect(html).toContain('content="#141412" media="(prefers-color-scheme: dark)"');
+    expect(html).toContain('content="#FAFAFA" media="(prefers-color-scheme: light)"');
+    expect(html).toContain('content="#111113" media="(prefers-color-scheme: dark)"');
     expect(html).toContain('Your text is processed in your browser and is not uploaded.');
 
     const terms = readFileSync(new URL('../../public/terms.html', import.meta.url), 'utf8');

@@ -8,11 +8,11 @@ const headers = readFileSync('public/_headers', 'utf8');
 const html = readFileSync('index.html', 'utf8');
 
 describe('0030 PWA (498 §3)', () => {
-  it('manifest name/short_name = Repaginate 단일 표기, 색상 = 정본 토큰 #FAF8F3', () => {
+  it('manifest name/short_name = Repaginate 단일 표기, 색상 = 정본 토큰 #FAFAFA', () => {
     expect(manifest.name).toBe('Repaginate');
     expect(manifest.short_name).toBe('Repaginate');
-    expect(manifest.theme_color).toBe('#FAF8F3');
-    expect(manifest.background_color).toBe('#FAF8F3');
+    expect(manifest.theme_color).toBe('#FAFAFA');
+    expect(manifest.background_color).toBe('#FAFAFA');
     expect(manifest.display).toBe('standalone');
   });
 

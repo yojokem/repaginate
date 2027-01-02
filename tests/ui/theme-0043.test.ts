@@ -27,8 +27,8 @@ class FakeEl {
 function fakeDoc() {
   const root = new FakeEl();
   const source = new FakeEl({ 'data-rp-theme-source': '', media: '(prefers-color-scheme: dark)' });
-  const metaLight = new FakeEl({ name: 'theme-color', content: '#FAF8F3', media: '(prefers-color-scheme: light)' });
-  const metaDark = new FakeEl({ name: 'theme-color', content: '#141412', media: '(prefers-color-scheme: dark)' });
+  const metaLight = new FakeEl({ name: 'theme-color', content: '#FAFAFA', media: '(prefers-color-scheme: light)' });
+  const metaDark = new FakeEl({ name: 'theme-color', content: '#111113', media: '(prefers-color-scheme: dark)' });
   const doc: DocumentLike = {
     documentElement: root,
     querySelectorAll: (sel: string) => (sel.startsWith('source') ? [source] : sel.startsWith('meta') ? [metaLight, metaDark] : []),
@@ -116,9 +116,9 @@ describe('0043 적용 (554 조건 1·6)', () => {
   it('meta theme-color는 실제 적용 테마를 따른다', () => {
     const { doc, metaLight, metaDark } = fakeDoc();
     applyTheme(doc, 'dark', false);
-    expect([metaLight.getAttribute('content'), metaDark.getAttribute('content')]).toEqual(['#141412', '#141412']);
+    expect([metaLight.getAttribute('content'), metaDark.getAttribute('content')]).toEqual(['#111113', '#111113']);
     applyTheme(doc, 'system', false);
-    expect([metaLight.getAttribute('content'), metaDark.getAttribute('content')]).toEqual(['#FAF8F3', '#141412']);
+    expect([metaLight.getAttribute('content'), metaDark.getAttribute('content')]).toEqual(['#FAFAFA', '#111113']);
   });
   it('시스템 모드에서 OS 변경 시 다시 맞춘다(마크 포함), 수동 모드는 그대로', () => {
     const { doc, source } = fakeDoc();

@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
-  /* 235-클로드 C-1-1 · 237-피클 확정 에디토리얼 컬러 토큰 (라이트 정본) */
-  --paper: #FAF8F3;
-  --ink: #1A1916;
-  --muted: #5C574F;
-  --accent: #7A2E2E;
-  --on-accent: #FAF8F3;
-  --rule: #E4DFD4;
+  /* 0174(가칭) 1191 §2-1-1: 고대비 뉴트럴 + 단일 포인트(--accent) 토큰 (라이트 정본 · 237 에디토리얼 값 교체) */
+  --paper: #FAFAFA;
+  --ink: #111113;
+  --muted: #4A4A52;
+  --accent: #1E3A8A;
+  --on-accent: #FAFAFA;
+  --rule: #E3E3E6;
 
   /* 235-클로드 C-1-2 현행 편집기 변수 매핑 (값 치환만으로 즉시 연동) */
   --rp-bg: var(--paper);
@@ -23,13 +23,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* 235-클로드 C-1-1 다크 토큰 (--muted 반드시 #A8A196 사용, #5C574F 금지) */
-    --paper: #141412;
-    --ink: #FAF8F3;
-    --muted: #A8A196;
-    --accent: #C46A5A;
-    --on-accent: #141412;
-    --rule: #34322D;
+    /* 235-클로드 C-1-1 다크 토큰 (--muted 반드시 #A1A1AA 사용, #4A4A52 금지) */
+    --paper: #111113;
+    --ink: #FAFAFA;
+    --muted: #A1A1AA;
+    --accent: #7C9CFF;
+    --on-accent: #111113;
+    --rule: #2C2C31;
     --rp-scrim: rgb(0 0 0 / 0.6);
   }
 }
@@ -40,22 +40,22 @@
    :root[data-theme] 특이성이 @media 안 :root보다 높아 OS 설정과 무관하게 이긴다. 시스템 모드는 속성 없음. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --paper: #FAF8F3;
-  --ink: #1A1916;
-  --muted: #5C574F;
-  --accent: #7A2E2E;
-  --on-accent: #FAF8F3;
-  --rule: #E4DFD4;
+  --paper: #FAFAFA;
+  --ink: #111113;
+  --muted: #4A4A52;
+  --accent: #1E3A8A;
+  --on-accent: #FAFAFA;
+  --rule: #E3E3E6;
   --rp-scrim: rgb(20 20 18 / 0.45);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #141412;
-  --ink: #FAF8F3;
-  --muted: #A8A196;
-  --accent: #C46A5A;
-  --on-accent: #141412;
-  --rule: #34322D;
+  --paper: #111113;
+  --ink: #FAFAFA;
+  --muted: #A1A1AA;
+  --accent: #7C9CFF;
+  --on-accent: #111113;
+  --rule: #2C2C31;
   --rp-scrim: rgb(0 0 0 / 0.6);
 }
 
@@ -134,9 +134,9 @@ html, body {
   margin-right: 4px;
   color: var(--ink);
   text-decoration: none;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 15px;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 .rp-brand-link img {
   display: block;
@@ -145,9 +145,10 @@ html, body {
   border-radius: 3px;
 }
 .rp-toolbar button {
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--rp-control-border);
-  border-radius: 4px;
+  /* 0174(가칭) 1191 §2-1-4: 랜딩 CTA와 같은 6px 라운드로 /app 버튼 톤 통일 */
+  border-radius: 6px;
   background: var(--rp-surface);
   color: var(--rp-text);
   font-size: 13px;
@@ -379,9 +380,9 @@ html, body {
   align-self: start;
   margin: 0;
   /* 0173(가칭) 1188 §3-①: 편집기 창 크롬(빈 헤어라인 상단 바 + 중립 캔버스). 안쪽은 엔진 실물 PNG 그대로 */
-  padding: 30px 18px 18px;
+  padding: 40px 20px 20px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 10px;
   background-color: color-mix(in srgb, var(--rule) 45%, var(--paper));
   position: relative;
 }
@@ -391,10 +392,23 @@ html, body {
   top: 0;
   left: 0;
   right: 0;
-  height: 22px;
+  height: 30px;
   border-bottom: 1px solid var(--rule);
-  border-radius: 8px 8px 0 0;
+  border-radius: 10px 10px 0 0;
   background: var(--paper);
+}
+/* 0174(가칭) 1191 §2-1-2: 창 크롬의 문서 탭 한 칸(글자·아이콘 0, 헤어라인만). 가짜 UI 요소 0 */
+.rp-landing-preview::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  width: 112px;
+  height: 21px;
+  border: 1px solid var(--rule);
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+  background: color-mix(in srgb, var(--rule) 45%, var(--paper));
 }
 .rp-landing-preview img {
   display: block;
@@ -458,11 +472,11 @@ html, body {
 .rp-landing-section {
   max-width: 880px;
   margin: 0 auto;
-  padding: 48px 0;
+  padding: 40px 0;
   border-bottom: 1px solid var(--rule);
 }
 .rp-landing-section h2 {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   font-size: 26px;
   font-weight: 800;
   line-height: 1.3;
@@ -484,6 +498,10 @@ html, body {
   margin: 16px 0 0;
   padding: 0;
   border-top: 1px solid var(--rule);
+  /* 0174(가칭) 1191 §2-1-3: 넓은 화면 2열로 세로 빈 공간 축소 */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  column-gap: 32px;
 }
 .rp-landing-samples li {
   display: flex;
@@ -514,7 +532,7 @@ html, body {
 }
 .rp-landing-table th,
 .rp-landing-table td {
-  padding: 14px 10px;
+  padding: 12px 10px;
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--rule);
@@ -537,14 +555,16 @@ html, body {
   padding: 0;
 }
 .rp-landing-roadmap-list li {
-  padding: 8px 0;
+  padding: 10px 0;
   border-top: 1px solid var(--rule);
   font-size: 15px;
+  line-height: 1.6;
 }
 .rp-landing-upcoming-tag {
   display: inline-block;
   margin-right: 10px;
-  padding: 1px 7px;
+  padding: 1px 8px;
+  border-radius: 4px;
   background: var(--rule);
   color: var(--ink);
   font-size: 13px;

@@ -7,20 +7,20 @@ import { createThemeToggle } from './theme-toggle';
 /** 235-클로드 C-1-1 · 237-피클 확정 에디토리얼 컬러 토큰 정본 */
 export const EDITORIAL_TOKENS = Object.freeze({
   light: Object.freeze({
-    paper: '#FAF8F3',
-    ink: '#1A1916',
-    muted: '#5C574F',
-    accent: '#7A2E2E',
-    onAccent: '#FAF8F3',
-    rule: '#E4DFD4',
+    paper: '#FAFAFA',
+    ink: '#111113',
+    muted: '#4A4A52',
+    accent: '#1E3A8A',
+    onAccent: '#FAFAFA',
+    rule: '#E3E3E6',
   }),
   dark: Object.freeze({
-    paper: '#141412',
-    ink: '#FAF8F3',
-    muted: '#A8A196',
-    accent: '#C46A5A',
-    onAccent: '#141412',
-    rule: '#34322D',
+    paper: '#111113',
+    ink: '#FAFAFA',
+    muted: '#A1A1AA',
+    accent: '#7C9CFF',
+    onAccent: '#111113',
+    rule: '#2C2C31',
   }),
 });
 

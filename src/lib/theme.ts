@@ -8,7 +8,7 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export type ResolvedTheme = 'light' | 'dark';
 
 /** 554 조건 2: 기존 토큰 쌍의 배경값만 쓴다(신규 색상 0). */
-export const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#FAF8F3', dark: '#141412' };
+export const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#FAFAFA', dark: '#111113' };
 export const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)';
 
 export interface StorageLike {

@@ -40,7 +40,7 @@ const isColorValue = (v: string) =>
 describe('0041 LOW-543-2 다크 :root 한정 수집 · 색값 판정 확장', () => {
   it('다크 :root 블록에서 토큰을 모은다', () => {
     expect(darkRoot.size).toBeGreaterThan(0);
-    expect(darkRoot.get('--paper')).toBe('#141412');
+    expect(darkRoot.get('--paper')).toBe('#111113');
   });
   it(':root가 아닌 선택자의 토큰은 다크 정의로 치지 않는다', () => {
     const fake = '@media (prefers-color-scheme: dark) { :root { --a: #000; } .x { --b: #fff; } }';
@@ -64,9 +64,9 @@ describe('0043 LOW-546-2·546-3 data-theme 블록 인식', () => {
   const manualDark = manualRootDefs(css, 'dark');
   const manualLight = manualRootDefs(css, 'light');
   it('수동 블록을 찾는다(미디어 :root 수집과 섞이지 않음)', () => {
-    expect(manualDark.get('--paper')).toBe('#141412');
-    expect(manualLight.get('--paper')).toBe('#FAF8F3');
-    expect(darkRoot.get('--paper')).toBe('#141412');
+    expect(manualDark.get('--paper')).toBe('#111113');
+    expect(manualLight.get('--paper')).toBe('#FAFAFA');
+    expect(darkRoot.get('--paper')).toBe('#111113');
   });
   it('LOW-546-3: 라이트 :root 색값 토큰은 수동 라이트·다크 블록에도 모두 재정의됨', () => {
     for (const [k, v] of lightRoot) {

@@ -91,9 +91,9 @@ describe('AC-3 (237-피클 · 238-Muse) — C-2 장서표 판면 R 로고 · 파
 });
 
 describe('AC-3 (235-클로드 C-1) — 에디토리얼 컬러 토큰 WCAG 대비비 & styles.css 정합', () => {
-  it('3. 라이트·다크 모든 텍스트/CTA 토큰 조합이 WCAG AA(4.5:1↑)를 통과하고 다크 --muted가 #A8A196이다', () => {
+  it('3. 라이트·다크 모든 텍스트/CTA 토큰 조합이 WCAG AA(4.5:1↑)를 통과하고 다크 --muted가 #A1A1AA이다 (0174 뉴트럴 교체)', () => {
     const { light, dark } = EDITORIAL_TOKENS;
-    expect(dark.muted).toBe('#A8A196');
+    expect(dark.muted).toBe('#A1A1AA');
     expect(contrastRatio(light.ink, light.paper)).toBeGreaterThan(16);
     expect(contrastRatio(dark.ink, dark.paper)).toBeGreaterThan(17);
     expect(contrastRatio(light.muted, light.paper)).toBeGreaterThan(6.5);
@@ -107,11 +107,11 @@ describe('AC-3 (235-클로드 C-1) — 에디토리얼 컬러 토큰 WCAG 대비
     for (const token of ['--paper', '--ink', '--muted', '--accent', '--on-accent', '--rule']) {
       expect(css).toContain(token);
     }
-    expect(css).toContain('#FAF8F3');
-    expect(css).toContain('#141412');
-    expect(css).toContain('#A8A196');
-    expect(css).toContain('#7A2E2E');
-    expect(css).toContain('#C46A5A');
+    expect(css).toContain('#FAFAFA');
+    expect(css).toContain('#111113');
+    expect(css).toContain('#A1A1AA');
+    expect(css).toContain('#1E3A8A');
+    expect(css).toContain('#7C9CFF');
     // 182 §5 금지 7: 그라데이션·그림자 0
     expect(css).not.toMatch(/linear-gradient|radial-gradient|box-shadow\s*:/i);
   });

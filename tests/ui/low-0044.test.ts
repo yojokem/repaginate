@@ -13,8 +13,8 @@ class El {
   getAttribute(n: string) { return this.attrs.get(n) ?? null; }
 }
 const metas = () => [
-  new El({ name: 'theme-color', content: '#FAF8F3', media: '(prefers-color-scheme: light)' }),
-  new El({ name: 'theme-color', content: '#141412', media: '(prefers-color-scheme: dark)' }),
+  new El({ name: 'theme-color', content: '#FAFAFA', media: '(prefers-color-scheme: light)' }),
+  new El({ name: 'theme-color', content: '#111113', media: '(prefers-color-scheme: dark)' }),
 ];
 
 describe('LOW-557-1 첫 페인트 meta theme-color · 브랜드 초기 media', () => {
@@ -31,8 +31,8 @@ describe('LOW-557-1 첫 페인트 meta theme-color · 브랜드 초기 media', (
     expect(run('light')).toEqual({ theme: 'light', colors: [THEME_COLOR.light, THEME_COLOR.light] });
   });
   it('시스템·이상값은 meta 원값 그대로', () => {
-    expect(run(null)).toEqual({ theme: null, colors: ['#FAF8F3', '#141412'] });
-    expect(run('evil')).toEqual({ theme: null, colors: ['#FAF8F3', '#141412'] });
+    expect(run(null)).toEqual({ theme: null, colors: ['#FAFAFA', '#111113'] });
+    expect(run('evil')).toEqual({ theme: null, colors: ['#FAFAFA', '#111113'] });
   });
   it('앱·랜딩 브랜드 source는 생성 시점에 brandSourceMedia(저장 모드)', () => {
     for (const f of ['src/ui/app.ts', 'src/ui/landing.ts']) {
