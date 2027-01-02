@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createZoneController, createZonePanel } from '../../src/ui/zone-panel';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 // 0106: 자유 구역 패널 접근성 마감. 잠그기 버튼 aria-pressed · 목록 이름 · 다시 그려도 포커스 유지(행이 사라지면 추가 버튼). 무료 · 게이트 0.
 class N {
@@ -60,6 +61,6 @@ describe('0106 zone panel a11y (free, no gate)', () => {
     const src = readFileSync('src/ui/zone-panel.ts', 'utf8');
     const lines = src.split('\n').filter((l) => /0106|data-zone-key|focusKey/.test(l)).join('\n');
     expect(lines).not.toMatch(/isPro|gate\.|fetch\(|localStorage|innerHTML/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 // 0104: OBS-933-1 summary 펼침 표시 복원 + OBS-937-1 서식 막대 눌림 방지. 0077 블록보다 앞, 게이트 0.
 const css = readFileSync('src/ui/styles.css', 'utf8');
@@ -17,6 +18,6 @@ describe('0104 summary 마커 · 서식 막대', () => {
     expect(block).toMatch(/\.rp-format-bar \{ flex-shrink: 0; \}/);
     expect(block).not.toMatch(/pointer-events: none|user-select: none|!important|url\(|@import/);
     expect(css.lastIndexOf('/* 0104 ')).toBe(start);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

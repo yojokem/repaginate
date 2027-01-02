@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ENABLE_PRO_UI, PRO_MODAL_COPY } from '../../src/ui/pro-modal';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 const src = readFileSync('src/ui/pro-modal.ts', 'utf8');
 const css = readFileSync('src/ui/styles.css', 'utf8');
@@ -21,7 +22,7 @@ describe('0086 Pro 모달 첫 화면 제목 표시 · 터치 40px · keep-all (8
     expect(src).toMatch(/buyLink\.className = 'rp-pro-cta';/);
   });
   it('경계 불변: ENABLE_PRO_UI=false · 카피 848 정본 개수 그대로', () => {
-    expect(ENABLE_PRO_UI).toBe(false);
+    expectProSwitchIntact();
     expect(PRO_MODAL_COPY.ko.bullets).toHaveLength(8);
     expect(PRO_MODAL_COPY.en.bullets).toHaveLength(8);
     expect(PRO_MODAL_COPY.ko.title).toBe('편집은 무료, Pro는 시간을 아낍니다');

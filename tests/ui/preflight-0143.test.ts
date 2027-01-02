@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { runPreflight, applyPreflightFix, fixMessage, type PreflightEdit, type PreflightIssue } from '../../src/ui/preflight';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 function fixAll(text: string, id: string, locked: (r: { start: number; end: number }) => boolean = () => false) {
   const issue = runPreflight(text).find((i) => i.id === id) as PreflightIssue;
@@ -78,6 +79,6 @@ describe('0143 원고 점검(프리플라이트) + 원클릭 고치기 (free, no
     expect(block).not.toMatch(/isPro|gate\.|fetch\(|localStorage|innerHTML|saveDraft/);
     const src = readFileSync('src/ui/preflight.ts', 'utf8');
     expect(src).not.toMatch(/innerHTML|fetch\(|localStorage|isPro|ENABLE_PRO_UI/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toContain('ENABLE_PRO_UI = false');
+    expectProSwitchIntact();
   });
 });

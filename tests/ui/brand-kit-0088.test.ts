@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { copyKitName, createKitStore, memoryKitBackend, planRenameKit, type KitBackend } from '../../src/lib/brand-kit';
 import { createBrandKitController, KIT_MESSAGES } from '../../src/ui/brand-kit-panel';
 import type { HeaderFooterPrefs } from '../../src/lib/rpage-io';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 function setup(isPro = true, backend: KitBackend = memoryKitBackend()) {
   const store = createKitStore(backend);
@@ -93,6 +94,6 @@ describe('0088 brand kit rename · duplicate · error', () => {
     expect(panel).toMatch(/el\.hidden = true;/);
     const css = readFileSync('src/ui/styles.css', 'utf8');
     expect(css).toMatch(/\.rp-brand-kit-body button \{ box-sizing: border-box; min-height: 40px; \}/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

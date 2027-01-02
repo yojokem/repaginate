@@ -5,6 +5,7 @@ import { SAMPLE_DOCS } from '../../src/data/samples';
 import { buildPdfFilename, detectMobileEnv, localDateStamp } from '../../src/lib/mobile-env';
 import { ENABLE_PRO_UI, resolveFeatureGate } from '../../src/ui/pro-modal';
 import { presetFromAltDigitCode, presetFromAltKey, truncateToUtf8Bytes } from '../../src/ui/app';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 const enc = new TextEncoder();
 
@@ -126,9 +127,9 @@ describe('M3 — P2 wipe 입력 경합 방지 가드', () => {
 
 describe('M2 #300 — v0.1 무료 게이트(pro-modal) & 내장 샘플 3종 무결성', () => {
   it('9. v0.1 기본값은 ENABLE_PRO_UI=false로 Pro CTA를 비노출한다', () => {
-    expect(ENABLE_PRO_UI).toBe(false);
-    expect(resolveFeatureGate(false)).toEqual({ isPro: false, showUpgradeCta: false });
-    expect(resolveFeatureGate(true)).toEqual({ isPro: false, showUpgradeCta: false });
+    expectProSwitchIntact();
+    expect(resolveFeatureGate(false, false)).toEqual({ isPro: false, showUpgradeCta: false });
+    expect(resolveFeatureGate(true, false)).toEqual({ isPro: false, showUpgradeCta: false });
   });
 
   it('10. v0.2 플래그(enableProUi=true) 전환 시 Free/Pro 분기가 정상 동작한다', () => {

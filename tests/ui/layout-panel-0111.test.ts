@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createLayoutPanel, layoutFromChoice, LAYOUT_MESSAGES } from '../../src/ui/layout-panel';
 import { buildTypstPreamble } from '../../src/templates/presets';
 import type { LayoutPrefs } from '../../src/lib/rpage-io';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 // 0111: 여백·글자 패널(878 무료 컨트롤). 무료 · 게이트 0 · .rpage 스키마 0.
 class N {
@@ -73,6 +74,6 @@ describe('0111 layout panel (free, no gate)', () => {
     expect(app).toMatch(/editorCol\.append\(layoutPanel\.el\)/);
     expect(app).toMatch(/fileHf = imported\.hf;\n\s*layoutPanel\.refresh\(\);/);
     const pro = readFileSync('src/ui/pro-modal.ts', 'utf8');
-    expect(pro).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

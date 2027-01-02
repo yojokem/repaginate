@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createKitStore, memoryKitBackend } from '../../src/lib/brand-kit';
 import { createBrandKitController, KIT_MESSAGES } from '../../src/ui/brand-kit-panel';
 import type { HeaderFooterPrefs } from '../../src/lib/rpage-io';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 function setup(isPro = true, hf: HeaderFooterPrefs | undefined = { header: 'ACME', numbering: 'n' }) {
   const store = createKitStore(memoryKitBackend());
@@ -63,6 +64,6 @@ describe('0087 brand kit UI controller', () => {
     const panel = readFileSync('src/ui/brand-kit-panel.ts', 'utf8');
     expect(panel).toMatch(/el\.hidden = true;/);
     expect(panel).toMatch(/el\.hidden = !deps\.getIsPro\(\);/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

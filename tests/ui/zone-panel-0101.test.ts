@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 // 0101: 자유 구역 패널 CSS. 40px 터치 타깃 · keep-all · 행 flex-wrap, 0077 블록보다 앞, 게이트 0.
 const css = readFileSync('src/ui/styles.css', 'utf8');
@@ -21,6 +22,6 @@ describe('0101 자유 구역 패널 스타일', () => {
     const panel = readFileSync('src/ui/zone-panel.ts', 'utf8');
     for (const c of ['rp-zones', 'rp-zones-status', 'rp-zones-list']) expect(panel).toContain(`'${c}'`);
     expect(block).not.toMatch(/pointer-events: none|user-select: none|display: none !important/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

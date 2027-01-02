@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodePlainText, importLocalFile, parseRpage, MAX_BYTES, FILE_TOO_LARGE_MESSAGE } from '../../src/lib/rpage-io';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const u8 = (...n: number[]) => new Uint8Array(n);
@@ -62,6 +63,6 @@ describe('0091 약관·개인정보 문언 정합 가드 (888 §5)', () => {
     expect(privacy).not.toContain('\u2014');
   });
   it('pro-modal: ENABLE_PRO_UI=false 회귀 가드', () => {
-    expect(read('../../src/ui/pro-modal.ts')).toMatch(/ENABLE_PRO_UI\s*=\s*false/);
+    expectProSwitchIntact();
   });
 });

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { ActorRef } from '../../src/lib/change-tracking';
 import { addReviewItem, cursorPoints, rejectItem, resolveAll, type ReviewItem } from '../../src/lib/review-changes';
 import { createReviewController, REVIEW_MESSAGES } from '../../src/ui/review-panel';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 const ai: ActorRef = { actorId: 'a1', actorType: 'ai' as const, color: '#7A2E2E', label: 'AI' };
 const me: ActorRef = { actorId: 'h1', actorType: 'human' as const, color: '#1A1916', label: '나' };
@@ -79,6 +80,6 @@ describe('0093 review controller', () => {
     // 0137: app.ts는 review-panel만 거쳐 배선하고 review-changes를 직접 import하지 않는다.
     expect(readFileSync('src/ui/app.ts', 'utf8')).toMatch(/from '\.\/review-panel'/);
     expect(readFileSync('src/ui/app.ts', 'utf8')).not.toMatch(/review-changes/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toContain('ENABLE_PRO_UI = false');
+    expectProSwitchIntact();
   });
 });

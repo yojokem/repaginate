@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { checkRegexSafety, createRegexProbe, debounce, MAX_REGEX_SOURCE, WATCHDOG_MS, type ProbeWorker } from '../../src/ui/regex-guard';
 import { createFindReplaceController, findMatches, FIND_MESSAGES } from '../../src/ui/find-replace';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 afterEach(() => vi.useRealTimers());
 
@@ -87,6 +88,6 @@ describe('0144 ReDoS guard for find/replace (free, no gate)', () => {
       const s = readFileSync(f, 'utf8');
       for (const bad of ['eval(', 'new Function', 'innerHTML', 'localStorage', 'fetch(']) expect(s).not.toContain(bad);
     }
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toContain('export const ENABLE_PRO_UI = false;');
+    expectProSwitchIntact();
   });
 });

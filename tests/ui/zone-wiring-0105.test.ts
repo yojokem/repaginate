@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { diffTextEdit, diffTextEditAt } from '../../src/ui/text-edit-diff';
 import { createZoneController } from '../../src/ui/zone-panel';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 describe('0105 zone panel app wiring (free, no gate, no .rpage zones)', () => {
   it('LOW-938-1: never splits a surrogate pair', () => {
@@ -30,7 +31,7 @@ describe('0105 zone panel app wiring (free, no gate, no .rpage zones)', () => {
     expect(app.match(/resetZones\(\); \/\/ 0105/g)?.length).toBeGreaterThanOrEqual(8);
     const rpage = readFileSync('src/lib/rpage-io.ts', 'utf8');
     expect(rpage).not.toContain('zoneCtl');
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toContain('ENABLE_PRO_UI = false');
+    expectProSwitchIntact();
     const block = app.slice(app.indexOf('// 0105: 자유 구역'), app.indexOf('editorCol.append(formatBar'));
     expect(block).not.toMatch(/isPro|gate\.|fetch\(|localStorage|innerHTML|saveDraft/);
   });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 // 0147: OBS-1065-2 모바일(<=640px) 찾기 패널 세로 점유. 0142 뒤·0117 앞 블록, 게이트 0.
 const css = readFileSync('src/ui/styles.css', 'utf8');
@@ -19,6 +20,6 @@ describe('0147 모바일 찾기 패널', () => {
     expect(css.slice(0, start)).not.toMatch(/\.rp-find[^{]*\{[^}]*position: sticky/);
     expect(block).not.toMatch(/min-height|display: none|pointer-events: none|user-select: none|!important|url\(|@import/);
     expect(css.lastIndexOf('/* 0147 ')).toBe(start);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });

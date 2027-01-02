@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { readFileSync } from 'node:fs';
 import { createFindPanel, createFindReplaceController, FIND_DEBOUNCE_MS } from '../../src/ui/find-replace';
 import { WATCHDOG_MS, type ProbeWorker } from '../../src/ui/regex-guard';
+import { expectProSwitchIntact } from '../helpers/pro-switch';
 
 // 0151: 1081 실브라우저 회귀 2건 핫픽스. BUG-1081-1 찾기칸 input 배선 · BUG-1081-2 모바일 flex-shrink:0. 무료 · 게이트 0.
 type L = (e: { key?: string; shiftKey?: boolean; preventDefault(): void }) => void;
@@ -84,6 +85,6 @@ describe('0151 BUG-1081-2 모바일 찾기 패널 높이', () => {
     const css = readFileSync('src/ui/styles.css', 'utf8');
     const block = css.slice(css.indexOf('/* 0147 '), css.indexOf('/* 0117:'));
     expect(block).toMatch(/@media \(max-width: 640px\) \{\s*\.rp-find:not\(\[hidden\]\) \{[^}]*max-height: 40vh; overflow-y: auto;[^}]*flex-shrink: 0;[^}]*\}/);
-    expect(readFileSync('src/ui/pro-modal.ts', 'utf8')).toMatch(/ENABLE_PRO_UI = false/);
+    expectProSwitchIntact();
   });
 });
