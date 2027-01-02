@@ -1,0 +1,18 @@
+/* 축12 공유 시트: 넓은 화면은 가운데 모달, 640px 이하는 바텀시트 */
+.rp-share { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
+.rp-share[hidden], .rp-share [hidden] { display: none; }
+.rp-share-box { box-sizing: border-box; width: min(440px, 100%); max-height: 90dvh; overflow-y: auto; padding: 16px; border-radius: 10px; background: var(--rp-surface); color: var(--rp-text); word-break: keep-all; overflow-wrap: anywhere; }
+.rp-share-box section { display: flex; flex-direction: column; gap: 8px; }
+.rp-share-box h2 { margin: 0 0 8px; font-size: 16px; }
+.rp-share-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+.rp-share-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.rp-share-box select, .rp-share-box input:not([type="checkbox"]), .rp-share-box button { box-sizing: border-box; min-height: 44px; font: inherit; }
+.rp-share-box input:not([type="checkbox"]), .rp-share-box select { min-width: 0; max-width: 70%; }
+.rp-share-note { margin: 4px 0; font-size: 12px; color: var(--rp-muted); }
+.rp-share-result { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-share-result code { width: 100%; font-size: 20px; letter-spacing: 2px; }
+.rp-share-result p { width: 100%; }
+@media (max-width: 640px) {
+  .rp-share { align-items: flex-end; }
+  .rp-share-box { width: 100%; max-height: 85dvh; border-radius: 12px 12px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
