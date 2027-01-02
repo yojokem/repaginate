@@ -1,7 +1,7 @@
 // 0090 (879 RUNWAY · 889 §7-2 · SPEC-v1 F-13 · §3-A): 자유 구역 Zone 스키마/코어(순수 함수).
 // - 무료 100% 개방(842 §3): Pro 게이트 참조 0, 게이트 신설 0.
 // - locked는 사용자가 건 구역 잠금이며 Pro 잠금이 아니다. 문서 전체 편집 잠금 0.
-// - .rpage 스키마 무변경: rpage-io 배선 0. 직렬화 자리는 SPEC §3-A `zones?: DocZones`(version 1), 배선은 별도 패치.
+// - .rpage 저장: rpage-io의 선택 필드 `zones?: DocZones`(version 1). schemaVersion은 1 그대로(1251 배선 A).
 // - 파싱은 parseMeta 방침: 모르는 키·잘못된 값은 버린다(에러 아님). Zone 없는 문서 결과 불변.
 // - 런타임 의존성·네트워크·DOM·저장소 접근 0.
 import type { TextRange } from './change-tracking';
@@ -10,13 +10,18 @@ import { VALID_MARGIN_MM, VALID_FONT_PT, type MarginMm, type FontPt } from './rp
 export type ZoneKind = 'block' | 'callout' | 'aside' | 'box';
 export const VALID_ZONE_KINDS: readonly ZoneKind[] = ['block', 'callout', 'aside', 'box'];
 
-export type ZoneColumns = 1 | 2;
-export const VALID_ZONE_COLUMNS: readonly ZoneColumns[] = [1, 2];
+export type ZoneColumns = 1 | 2 | 3 | 4;
+export const VALID_ZONE_COLUMNS: readonly ZoneColumns[] = [1, 2, 3, 4];
+
+/** 허용 단 수(1~4)만 돌려준다. 그 밖은 undefined. */
+export function parseColumns(v: unknown): ZoneColumns | undefined {
+  return typeof v === 'number' && (VALID_ZONE_COLUMNS as readonly number[]).includes(v) ? (v as ZoneColumns) : undefined;
+}
 
 export interface ZoneStyle {
   marginMm?: MarginMm;
   fontPt?: FontPt;
-  /** W2: 구역별 포맷 옵션(2단/1단). 기본(미설정)은 문서 전역 설정을 따른다. */
+  /** W2: 구역별 단 수(1~4). 기본(미설정)은 문서 전역 설정을 따른다. */
   columns?: ZoneColumns;
 }
 

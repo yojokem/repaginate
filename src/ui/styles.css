@@ -704,6 +704,19 @@ html, body {
   .rp-brand-kit[open] .rp-brand-kit-body { position: fixed; left: 8px; right: 8px; top: 56px; z-index: 5; display: flex; flex-direction: column; align-items: stretch; padding: 8px; background: var(--rp-surface); border: 1px solid var(--rp-border); border-radius: 6px; max-height: calc(100dvh - 72px); overflow-y: auto; }
 }
 
+/* 1251 배선 C: 구역 막대. 서식 막대와 같은 한 줄 가로 스크롤 · 640px 이하 터치 40px · 새 색 0 · 무료 */
+.rp-zone-bar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; border-bottom: 1px solid var(--rp-border); background: var(--rp-surface); color: var(--rp-text); font-size: 13px; scrollbar-width: thin; }
+.rp-zone-bar > * { flex: 0 0 auto; white-space: nowrap; }
+.rp-zone-bar > [hidden] { display: none; }
+.rp-zone-bar button, .rp-zone-bar select { box-sizing: border-box; min-height: 32px; padding: 4px 8px; border: 1px solid var(--rp-control-border); border-radius: 4px; background: var(--rp-surface); color: var(--rp-text); font: inherit; }
+.rp-zone-bar button:disabled, .rp-zone-bar select:disabled { opacity: 0.5; }
+.rp-zone-bar-name { margin-left: 8px; color: var(--rp-muted); }
+@media (max-width: 640px) { .rp-zone-bar button, .rp-zone-bar select { min-height: 40px; } }
+/* 1251 배선 C: 목차가 PDF 위에 떠서 도구줄을 가리던 겹침 수선. 목차를 미리보기 위쪽 자기 자리에 둔다 */
+.rp-preview:has(> .rp-outline:not([hidden])) { flex-direction: column; justify-content: flex-start; gap: 8px; }
+.rp-preview > .rp-outline { position: static; align-self: stretch; box-sizing: border-box; flex: 0 0 auto; max-width: none; max-height: 20%; }
+.rp-preview:has(> .rp-outline:not([hidden])) > iframe { flex: 1 1 auto; min-height: 0; height: auto; }
+
 /* 0098 (922 OBS-922-1): 버전 기록 패널. summary·버튼 터치 40px, 한국어 단어 단위 줄바꿈, 행은 글자 한 줄 + 버튼 2개(좁은 화면에서 줄바꿈). 무료 100%, 화면 밖 영향 0 */
 .rp-history { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; overflow-wrap: anywhere; }
 .rp-history summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; }

@@ -5,14 +5,19 @@ import {
   addZone,
   isAiEditAllowed,
   isEditBlocked,
+  mergeZones,
   rebaseZones,
   removeZone,
   setZoneAiEdit,
   setZoneLocked,
+  setZoneStyle,
+  zoneAt,
   type DocZones,
+  type ZoneColumns,
   type ZoneDef,
   type ZoneKind,
 } from '../lib/zones';
+import { duplicateZoneText, moveZoneText, type ZoneTextResult } from '../lib/zone-text';
 import type { TextRange } from '../lib/change-tracking';
 
 export const ZONE_MESSAGES = {
@@ -35,6 +40,13 @@ export const ZONE_MESSAGES = {
   REDO_NONE: '다시 실행할 구역 작업이 없어요.',
   UNDONE: '구역 작업을 되돌렸어요.',
   REDONE: '구역 작업을 다시 실행했어요.',
+  COLUMNS: '이 구역의 단 수를 바꿨어요.',
+  MOVED: '구역을 옮겼어요.',
+  EDGE: '더 옮길 곳이 없어요.',
+  DUPLICATED: '구역을 바로 아래에 복제했어요.',
+  MERGED: '다음 구역과 합쳤어요.',
+  NO_NEXT: '합칠 다음 구역이 없어요.',
+  LOCKED_OP: '잠긴 구역이 있어 바꿀 수 없어요. 잠금을 먼저 풀어 주세요.',
 } as const;
 
 export interface ZoneController {
@@ -52,10 +64,20 @@ export interface ZoneController {
   applyEdit(edit: TextRange, insertedLength: number): void;
   rows(): ZoneDef[];
   /** W3: 구역 구조 작업(add/remove/toggleLock/toggleAiEdit) 되돌리기/다시 실행. 본문 편집(applyEdit)은 별도. */
-  undo(): string;
-  redo(): string;
+  undo(currentText?: string): string;
+  redo(currentText?: string): string;
   canUndo(): boolean;
   canRedo(): boolean;
+  /** 1251 배선 A: 문서를 통째로 바꿀 때. 이전 문서의 되돌리기 기록도 비운다(MED-1218-2). */
+  load(next: DocZones | undefined): void;
+  /** 커서 위치의 구역. 구역 끝에 놓인 커서도 그 구역으로 본다. */
+  at(offset: number): ZoneDef | undefined;
+  setColumns(id: string, columns: ZoneColumns | undefined): string;
+  /** 이동·복제는 본문 글도 함께 바꾼다. 바뀐 글은 takeText()로 한 번 꺼내 화면에 넣는다. */
+  move(id: string, dir: 'up' | 'down', text: string): string;
+  duplicate(id: string, text: string): string;
+  mergeNext(id: string): string;
+  takeText(): string | undefined;
 }
 
 /** W3: 구역 구조 작업 되돌리기 한도. 무한 누적 방지(메모리). */
@@ -65,16 +87,38 @@ export function createZoneController(initial?: DocZones, newId: () => string = d
   let state = initial;
   // W3: 구역 구조 작업(add/remove/toggleLock/toggleAiEdit) 전용 undo/redo 스택. 본문 rebase(applyEdit)는 포함하지 않는다
   // (본문 되돌리기는 textarea 자체 undo가 담당 · 여기서는 구역 구조만).
-  let undoStack: (DocZones | undefined)[] = [];
-  let redoStack: (DocZones | undefined)[] = [];
+  // 1251 배선 C: 글까지 바꾸는 작업(이동·복제)은 작업 전 본문도 함께 담는다.
+  type Snap = { doc: DocZones | undefined; text?: string };
+  let undoStack: Snap[] = [];
+  let redoStack: Snap[] = [];
+  let pendingText: string | undefined;
   const fail = (r: string): string =>
-    r === 'overlap' ? ZONE_MESSAGES.OVERLAP : r === 'limit' ? ZONE_MESSAGES.LIMIT : r === 'missing' ? ZONE_MESSAGES.MISSING : ZONE_MESSAGES.INVALID;
+    r === 'overlap' ? ZONE_MESSAGES.OVERLAP : r === 'limit' ? ZONE_MESSAGES.LIMIT : r === 'missing' ? ZONE_MESSAGES.MISSING : r === 'locked' ? ZONE_MESSAGES.LOCKED_OP : r === 'edge' ? ZONE_MESSAGES.EDGE : ZONE_MESSAGES.INVALID;
   /** 구조 변경 1건 커밋: 변경 전 state를 undo 스택에 쌓고 redo 스택을 비운다(새 분기). */
-  const commit = (prev: DocZones | undefined, next: DocZones | undefined): void => {
-    undoStack.push(prev);
+  const commit = (prev: DocZones | undefined, next: DocZones | undefined, prevText?: string): void => {
+    undoStack.push(prevText === undefined ? { doc: prev } : { doc: prev, text: prevText });
     if (undoStack.length > ZONE_UNDO_LIMIT) undoStack.shift();
     redoStack = [];
     state = next;
+  };
+  const commitText = (r: ZoneTextResult, prevText: string, done: string): string => {
+    if (!r.ok) return fail(r.reason);
+    commit(state, r.doc, prevText);
+    pendingText = r.text;
+    return done;
+  };
+  /** 본문을 고친 뒤에는 그 이전 글로 되돌리면 새로 쓴 글이 사라지므로, 글을 담은 기록부터 그 아래를 버린다. */
+  const rebaseStack = (stack: Snap[], edit: TextRange, inserted: number): Snap[] => {
+    let cut = stack.length;
+    while (cut > 0 && stack[cut - 1].text === undefined) cut -= 1;
+    return stack.slice(cut).map((s) => ({ doc: rebaseZones(s.doc, edit, inserted) }));
+  };
+  /** 기록 하나를 적용하고, 반대 방향 기록을 돌려준다. */
+  const applySnap = (snap: Snap, currentText: string | undefined): Snap => {
+    const back: Snap = snap.text === undefined ? { doc: state } : { doc: state, text: currentText };
+    state = snap.doc;
+    if (snap.text !== undefined) pendingText = snap.text;
+    return back;
   };
   return {
     doc: () => state,
@@ -116,29 +160,62 @@ export function createZoneController(initial?: DocZones, newId: () => string = d
     applyEdit(edit, insertedLength) {
       // W3: 본문 편집에 따른 오프셋 재계산은 구조 작업이 아니므로 undo/redo 스택에 쌓지 않는다.
       // 쌓인 스택의 과거 스냅샷도 같은 규칙으로 재계산해 두어야 되돌린 뒤 다시 본문을 고쳐도 좌표가 어긋나지 않는다.
-      undoStack = undoStack.map((d) => rebaseZones(d, edit, insertedLength));
-      redoStack = redoStack.map((d) => rebaseZones(d, edit, insertedLength));
+      undoStack = rebaseStack(undoStack, edit, insertedLength);
+      redoStack = rebaseStack(redoStack, edit, insertedLength);
       state = rebaseZones(state, edit, insertedLength);
     },
     rows: () => state?.zones ?? [],
-    undo() {
-      if (undoStack.length === 0) return ZONE_MESSAGES.UNDO_NONE;
+    undo(currentText) {
       const prev = undoStack.pop();
-      redoStack.push(state);
+      if (!prev) return ZONE_MESSAGES.UNDO_NONE;
+      redoStack.push(applySnap(prev, currentText));
       if (redoStack.length > ZONE_UNDO_LIMIT) redoStack.shift();
-      state = prev;
       return ZONE_MESSAGES.UNDONE;
     },
-    redo() {
-      if (redoStack.length === 0) return ZONE_MESSAGES.REDO_NONE;
+    redo(currentText) {
       const next = redoStack.pop();
-      undoStack.push(state);
+      if (!next) return ZONE_MESSAGES.REDO_NONE;
+      undoStack.push(applySnap(next, currentText));
       if (undoStack.length > ZONE_UNDO_LIMIT) undoStack.shift();
-      state = next;
       return ZONE_MESSAGES.REDONE;
     },
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
+    load(next) {
+      state = next;
+      undoStack = [];
+      redoStack = [];
+      pendingText = undefined;
+    },
+    at: (offset) => zoneAt(state, offset) ?? state?.zones.find((z) => z.range.end === offset),
+    setColumns(id, columns) {
+      const z = state?.zones.find((x) => x.id === id);
+      if (!z) return ZONE_MESSAGES.MISSING;
+      const { columns: _drop, ...rest } = z.style ?? {};
+      const r = setZoneStyle(state, id, columns === undefined ? rest : { ...rest, columns });
+      if (!r.ok) return fail(r.reason);
+      commit(state, r.doc);
+      return ZONE_MESSAGES.COLUMNS;
+    },
+    move: (id, dir, text) => commitText(moveZoneText(state, text, id, dir), text, ZONE_MESSAGES.MOVED),
+    duplicate: (id, text) => commitText(duplicateZoneText(state, text, id, newId()), text, ZONE_MESSAGES.DUPLICATED),
+    mergeNext(id) {
+      const zones = state?.zones ?? [];
+      const i = zones.findIndex((x) => x.id === id);
+      if (i < 0) return ZONE_MESSAGES.MISSING;
+      const next = zones[i + 1];
+      if (!next) return ZONE_MESSAGES.NO_NEXT;
+      if (zones[i].locked || next.locked) return ZONE_MESSAGES.LOCKED_OP;
+      const r = mergeZones(state, id, next.id);
+      if (!r.ok) return fail(r.reason);
+      commit(state, r.doc);
+      return ZONE_MESSAGES.MERGED;
+    },
+    takeText() {
+      const t = pendingText;
+      pendingText = undefined;
+      return t;
+    },
   };
 }
 
@@ -155,16 +232,17 @@ export const ZONE_REMOVE_CANCELLED = '구역 풀기를 그만뒀어요. 구역�
 
 export function zoneRowText(z: ZoneDef): string {
   const name = z.label ? `${z.label} · ` : '';
+  const cols = z.style?.columns ? ` · ${z.style.columns}단` : '';
   const lock = z.locked ? ' · 잠김' : '';
   const ai = !z.locked && z.aiEdit ? ' · AI 편집 허용' : '';
-  return `${name}${KIND_NAMES[z.kind] ?? z.kind} · ${z.range.end - z.range.start}자${lock}${ai}`;
+  return `${name}${KIND_NAMES[z.kind] ?? z.kind} · ${z.range.end - z.range.start}자${cols}${lock}${ai}`;
 }
 
 let hintSeq = 0; // 0119: 패널이 여러 개여도 설명 id가 겹치지 않게 한다.
 
 export function createZonePanel(
   ctl: ZoneController,
-  opts: { getSelection(): TextRange; textLength(): number; onStatus(msg: string): void },
+  opts: { getSelection(): TextRange; textLength(): number; onStatus(msg: string): void; onChange?(): void; onGo?(z: ZoneDef): void },
 ) {
   const el = document.createElement('details');
   el.className = 'rp-zones';
@@ -198,6 +276,7 @@ export function createZonePanel(
     status.textContent = msg;
     opts.onStatus(msg);
     refresh();
+    opts.onChange?.();
   };
   addBtn.addEventListener('click', () => say(ctl.add(opts.getSelection(), opts.textLength())));
   // 0124: 풀기 확인을 기다리는 채로 패널을 접으면 확인을 거둔다(다시 펼쳐 한 번 눌러 바로 풀리지 않게). 펼칠 때는 그대로.
@@ -260,6 +339,16 @@ export function createZonePanel(
         say(ctl.remove(z.id));
       });
       li.append(text, lockBtn, rmBtn, aiBtn);
+      if (opts.onGo) {
+        // 1251 배선 C: 목록에서 그 구역으로 이동(키보드로도 닿게 버튼을 둔다).
+        const goBtn = document.createElement('button');
+        goBtn.type = 'button';
+        goBtn.textContent = '이동';
+        goBtn.setAttribute('aria-label', `${line} 본문에서 보기`);
+        goBtn.setAttribute('data-zone-key', `${z.id}:go`);
+        goBtn.addEventListener('click', () => opts.onGo?.(z));
+        li.append(goBtn);
+      }
       return li;
     });
     list.replaceChildren(...items);

@@ -1,4 +1,4 @@
-import type { PresetId } from './rpage-io';
+import type { PresetId, RpageExtra } from './rpage-io';
 import { BRAND_KIT_DB_NAME } from './brand-kit';
 
 const DB_NAME = 'repaginate_local';
@@ -6,7 +6,8 @@ const STORE_NAME = 'drafts';
 const DRAFT_KEY = 'current';
 export const MAX_DRAFT_BYTES = 2 * 1024 * 1024; // #296 2 MB 상한 통일
 
-export interface LocalDraft {
+/** zones·columns는 저장된 그대로다. 쓰는 쪽에서 parseZones·parseColumns로 다시 거른다. */
+export interface LocalDraft extends RpageExtra {
   preset: PresetId;
   markdown: string;
   updatedAt: number;
@@ -21,7 +22,7 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveDraft(preset: PresetId, markdown: string): Promise<'OK' | 'STORAGE_QUOTA_EXCEEDED'> {
+export async function saveDraft(preset: PresetId, markdown: string, extra: RpageExtra = {}): Promise<'OK' | 'STORAGE_QUOTA_EXCEEDED'> {
   if (new TextEncoder().encode(markdown).byteLength > MAX_DRAFT_BYTES) {
     return 'STORAGE_QUOTA_EXCEEDED';
   }
@@ -35,7 +36,7 @@ export async function saveDraft(preset: PresetId, markdown: string): Promise<'OK
       // 100-클로드B F11: IndexedDB 용량 초과는 보통 transaction abort로 온다 — onabort까지 받아야
       // onerror 없이도 영영 대기하지 않고 STORAGE_QUOTA_EXCEEDED 폴백으로 빠진다.
       tx.onabort = () => reject(tx.error ?? new Error('TX_ABORTED'));
-      tx.objectStore(STORE_NAME).put({ preset, markdown, updatedAt: Date.now() } satisfies LocalDraft, DRAFT_KEY);
+      tx.objectStore(STORE_NAME).put({ preset, markdown, ...extra, updatedAt: Date.now() } satisfies LocalDraft, DRAFT_KEY);
     });
     return 'OK';
   } catch {

@@ -1,7 +1,7 @@
 import { ERROR_CATALOG, type ErrorCode } from '../lib/errors';
 import { lineMoveEdit, lineMoveFromKey } from './line-move';
 import { FORMAT_META, FORMAT_ORDER, SHORTCUT_ROWS, formatEdit, formatFromKey, type FormatEdit, type FormatKind } from './format';
-import { markdownToTypst, MAX_INPUT_BYTES } from '../core/transpile';
+import { MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
 import {
   exportRpage,
@@ -13,7 +13,7 @@ import {
   type RpageMeta,
 } from '../lib/rpage-io';
 import { loadDraft, saveDraft, wipeAllLocalData } from '../lib/draft-store';
-import { buildTypstPreamble, isProPresetId, PRO_PRESET_BASELINE, PRO_PRESET_IDS, resolvePreset } from '../templates/presets';
+import { isProPresetId, PRO_PRESET_BASELINE, PRO_PRESET_IDS, resolvePreset } from '../templates/presets';
 import { createHfPanel } from './hf-panel';
 import { CompileController, type CompilerStatus } from '../lib/compile-controller';
 import { SaveQueue } from '../lib/save-queue';
@@ -45,6 +45,9 @@ import { createThemeToggle } from './theme-toggle';
 import { applyEditTo, isShownWithin } from './dom-edit';
 import { createHistoryController, createHistoryPanel } from './history-panel';
 import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-panel';
+import { createZoneBar } from './zone-bar';
+import { parseColumns, parseZones, type DocZones, type ZoneColumns } from '../lib/zones';
+import { buildDocumentTypst } from '../core/zone-typst';
 import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
 import { createFindPanel, createFindReplaceController } from './find-replace'; // 0142
 import type { ProbeWorker } from './regex-guard'; // 0144
@@ -241,6 +244,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   // 0081: 불러온 .rpage의 layout·hf를 조판·저장에 그대로 싣는다(UI 노출 0). hf는 무료·Pro 모두 반영(842 §3), 무료는 하단 표기 유지.
   let fileLayout: LayoutPrefs | undefined;
   let fileHf: HeaderFooterPrefs | undefined;
+  let fileColumns: ZoneColumns | undefined; // 1251 배선 B: 문서 단 수(1~4). 없으면 프리셋 기본
   const sampleGroup = document.createElement('div');
   for (const s of SAMPLE_DOCS) {
     const btn = document.createElement('button');
@@ -272,7 +276,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   saveRpageBtn.textContent = '.rpage 저장';
   saveRpageBtn.addEventListener('click', () => {
     try {
-      exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf);
+      exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf, { zones: zoneCtl.doc(), columns: fileColumns });
     } catch (err) {
       // 0031: 2 MB 초과 직렬화는 내려받기 전에 막고 안내만 띄운다(원문 불변).
       // 0032 LOW-510-1: 저장 실패에는 64 KB 절단 버튼을 붙이지 않는다(원문 보존 맥락).
@@ -494,7 +498,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       statusEl.textContent = msg;
     },
   });
-  // 0105: 자유 구역 패널 배선(0099 컨트롤러 + 0100 패널 + 0103 diff). 무료 100% · 게이트 없음 · .rpage 저장 0(메모리만).
+  // 0105: 자유 구역 패널 배선(0099 컨트롤러 + 0100 패널 + 0103 diff). 무료 100% · 게이트 없음 · .rpage·임시 저장에 함께 담는다(1251 배선 A).
   // 구역이 없으면 편집 차단 0. 잠긴 구역을 고친 입력만 직전 본문으로 되돌린다.
   const zoneCtl = createZoneController();
   const zonePanel = createZonePanel(zoneCtl, {
@@ -503,8 +507,42 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     onStatus: (msg) => {
       statusEl.textContent = msg;
     },
+    onChange: () => {
+      zoneBar.refresh();
+      triggerCompile();
+    },
+    onGo: (z) => {
+      textarea.focus();
+      textarea.setSelectionRange(z.range.start, z.range.end);
+      zoneBar.refresh();
+    },
   });
   let zoneText = textarea.value;
+  // 1251 배선 C: 접힌 패널 밖에 늘 보이는 구역 막대(문서 단 수 + 커서가 놓인 구역의 설정).
+  const zoneBar = createZoneBar({
+    ctl: zoneCtl,
+    getText: () => textarea.value,
+    getSelection: () => ({ start: textarea.selectionStart ?? 0, end: textarea.selectionEnd ?? 0 }),
+    getDocColumns: () => fileColumns,
+    setDocColumns: (next) => {
+      fileColumns = next;
+    },
+    onChange: (text) => {
+      userInteracted = true;
+      if (text !== undefined) {
+        textarea.value = text;
+        zoneText = text;
+        syncReviewAfterInput();
+      }
+      zonePanel.refresh();
+      triggerCompile();
+    },
+    setCaret: (offset) => textarea.setSelectionRange(offset, offset),
+    onStatus: (msg) => {
+      statusEl.textContent = msg;
+    },
+  });
+  for (const ev of ['select', 'keyup', 'click', 'focus']) textarea.addEventListener(ev, () => zoneBar.refresh());
   // 0137: 변경 검토 패널 배선(0093 컨트롤러 + 0131). 무료 100% · 게이트 없음 · .rpage 저장 0(메모리만).
   // 체크를 켜면 붙여넣기가 검토 항목으로 올라가고, 되돌리기는 붙여넣기 전 글로 바꾼다. 잠긴 구역을 건드리면 되돌리지 않는다.
   let reviewText = textarea.value;
@@ -555,13 +593,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     zoneCtl.applyEdit(d.edit, d.insertedLength);
     zoneText = next;
     zonePanel.refresh();
+    zoneBar.refresh();
     return true;
   };
-  /** 본문 통째 교체(파일 열기·샘플·기록 복원·삭제) 뒤: 구역 표시만 풀고 본문 기준을 맞춘다. */
-  const resetZones = (): void => {
-    for (const z of zoneCtl.rows()) zoneCtl.remove(z.id);
+  /** 본문 통째 교체(파일 열기·샘플·기록 복원·삭제) 뒤: 새 문서의 구역(없으면 비움)으로 바꾸고 되돌리기 기록도 비운다. */
+  const resetZones = (next?: DocZones): void => {
+    zoneCtl.load(next);
     zoneText = textarea.value;
     zonePanel.refresh();
+    zoneBar.refresh();
     reviewCtl.clear(); // 0137: 본문 통째 교체면 검토 목록도 비운다.
     reviewText = textarea.value;
     reviewPanel.refresh();
@@ -600,6 +640,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   });
   editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el, reviewPanel.el); // 0137
   editorCol.append(importReport.el); // 0141
+  formatBar.after(zoneBar.el); // 1251 배선 C
   editorCol.append(layoutPanel.el); // 0111
   main.append(editorCol, previewWrap, helpOverlay);
 
@@ -775,7 +816,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         triggerCompile();
       } else if (spec.recovery === 'EXPORT_RPAGE') {
         try {
-          exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf);
+          exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf, { zones: zoneCtl.doc(), columns: fileColumns });
         } catch (err) {
           showNotice(saveFailMessage(err)); // 0032 LOW-510-1
         }
@@ -876,8 +917,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     updateOutline();
     toast.hidden = true;
     try {
-      const body = markdownToTypst(textarea.value);
-      const fullTypst = `${buildTypstPreamble(preset, gate.isPro, fileLayout, fileHf)}\n${body}`;
+      const fullTypst = buildDocumentTypst({
+        text: textarea.value,
+        preset,
+        isPro: gate.isPro,
+        layout: fileLayout,
+        hf: fileHf,
+        columns: fileColumns,
+        zones: zoneCtl.doc(),
+      });
       scheduledGen = wipeGeneration;
       // 0069: 이미 막혀 있을 때만 이유를 갱신(활성 버튼은 건드리지 않음 · LOW-744-1 잠금은 v0.2)
       if (!latestPdf) setLatestPdf(null, textarea.value.trim() ? 'compiling' : 'empty');
@@ -894,7 +942,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     draftTimer = setTimeout(async () => {
       draftTimer = null;
       if (gen !== wipeGeneration) return; // 112-클로드B R2: wipe 이후 대기 중 초안 재저장 방지
-      const res = await saveDraft(preset, textarea.value);
+      const res = await saveDraft(preset, textarea.value, { zones: zoneCtl.doc(), columns: fileColumns });
       if (res === 'STORAGE_QUOTA_EXCEEDED') showToast('STORAGE_QUOTA_EXCEEDED');
       await historyReady;
       if (gen === wipeGeneration && (await historyCtl.autoSnapshot().catch(() => false))) historyPanel.refresh(); // 0097
@@ -1052,6 +1100,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         fileMeta = undefined;
         fileLayout = undefined;
         fileHf = undefined;
+        fileColumns = undefined;
         layoutPanel.refresh();
         textarea.value = markdown;
         resetZones();
@@ -1087,6 +1136,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         fileMeta = undefined;
         fileLayout = undefined;
         fileHf = undefined;
+        fileColumns = undefined;
         layoutPanel.refresh(); // 0111
         textarea.value = out.markdown;
         resetZones(); // 0105
@@ -1110,12 +1160,13 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       if (imported.preset) preset = imported.preset;
       fileMeta = imported.meta; // 0038: 화면 노출 0, 다음 .rpage 저장에 그대로 싣기만
       fileLayout = imported.layout; // 0081: .md/.txt는 없음 -> 기본값 복귀
+      fileColumns = imported.columns;
       fileHf = imported.hf;
       layoutPanel.refresh(); // 0111
       pendingPresetNotice = proFallbackNotice(preset, gate.isPro);
       syncPresetButtons();
       textarea.value = imported.markdown;
-      resetZones(); // 0105
+      resetZones(imported.zones); // 0105 · 1251 배선 A
       triggerCompile();
       hfPanel.refresh(); // 0112
       if (/\.(md|txt|html?)$/i.test(file.name)) {
@@ -1144,6 +1195,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     // 115-클로드B P2: await 전에 편집기를 잠그고 비워 wipe 중 입력 경합을 막는다.
     // 137-클로드 LOW-2: 삭제 실패 시 화면만 비는 상태를 막기 위해 직전 본문을 보관한다.
     const previousText = textarea.value;
+    const previousZones = zoneCtl.doc();
     textarea.disabled = true;
     wipeBtn.disabled = true;
     textarea.value = '';
@@ -1152,6 +1204,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       await wipeAllLocalData();
       theme.set('system', false); // 0043: localStorage.clear()가 rp-theme도 지웠으니 화면도 시스템으로
       fileMeta = undefined;
+      fileColumns = undefined;
+      zoneBar.refresh();
       setLatestPdf(null);
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
@@ -1166,7 +1220,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     } catch {
       // 137-클로드 LOW-2 · 138-클로드B · #337 문구: 삭제 성공 오인을 막기 위해 직전 본문 복원 + 에러 토스트
       textarea.value = previousText;
-      resetZones(); // 0105
+      resetZones(previousZones); // 0105
       triggerCompile();
       showToast('STORAGE_QUOTA_EXCEEDED', '로컬 기록 삭제에 실패해 기존 내용을 복원했습니다. 브라우저 저장소 권한을 확인한 뒤 다시 시도해 주세요.');
     } finally {
@@ -1187,6 +1241,9 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       e.preventDefault();
       const ed = textarea.disabled ? null : lineMoveEdit(mv, textarea.value, textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
       if (ed) applyEdit(ed);
+    } else if (mod && e.altKey && e.code === 'KeyZ') {
+      e.preventDefault(); // 1251 배선 C: 글 되돌리기(Ctrl/⌘+Z)와 겹치지 않는 구역 전용 단축키
+      zoneBar.history(e.shiftKey ? 'redo' : 'undo');
     } else if (mod && !e.altKey && e.key.toLowerCase() === 'f' && (e.target === textarea || findPanel.el.contains(e.target as Node))) {
       e.preventDefault(); // 0142: 편집 영역·찾기 패널 안에서만 가로챈다(그 밖은 브라우저 찾기 그대로)
       findPanel.open();
@@ -1241,16 +1298,19 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   }
   window.addEventListener('keydown', onKeyDown);
 
+  let draftRestored = false;
   const saved = await loadDraft();
   if (!userInteracted && !prefillApplied && saved && saved.markdown.trim()) {
     preset = saved.preset;
     textarea.value = saved.markdown;
-    resetZones(); // 0105
+    fileColumns = parseColumns(saved.columns);
+    resetZones(parseZones(saved.zones, saved.markdown.length)); // 0105 · 1251 배선 A
+    draftRestored = true;
     pendingPresetNotice = proFallbackNotice(preset, gate.isPro);
     syncPresetButtons();
     triggerCompile();
   }
-  resetZones(); // 0105: 초기 본문(샘플·핸드오프·초안) 기준
+  if (!draftRestored && !userInteracted) resetZones(); // 0105: 초기 본문(샘플·핸드오프) 기준. 복원한 구역은 지우지 않는다
   await historyReady; // 0097: 저장소 실패는 편집을 막지 않는다
   historyPanel.refresh();
 

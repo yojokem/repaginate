@@ -40,7 +40,7 @@ describe('0038 .rpage v1 meta 예약 (533 H · 527 §3)', () => {
   });
   it('v0.2 UI 비노출: app.ts는 meta를 저장에 싣기만 하고 화면에 쓰지 않음', () => {
     const src = readFileSync('src/ui/app.ts', 'utf8');
-    expect(src.match(/exportRpage\(preset, textarea\.value, fileLayout, fileMeta, fileHf\)/g)).toHaveLength(2); // 저장 버튼 · 복구 버튼
+    expect(src.match(/exportRpage\(preset, textarea\.value, fileLayout, fileMeta, fileHf, \{ zones: zoneCtl\.doc\(\), columns: fileColumns \}\)/g)).toHaveLength(2); // 저장 버튼 · 복구 버튼
     expect(src).toMatch(/fileMeta = imported\.meta/);
     expect(src).not.toMatch(/fileMeta\??\.(docId|rev)/);
     expect(src).not.toMatch(/textContent\s*=.*fileMeta/);

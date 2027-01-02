@@ -106,7 +106,13 @@ function pageChrome(isPro: boolean, hf?: HeaderFooterPrefs): { header: string; f
   return { header, footer: footText || 'none', numbering };
 }
 
-function buildProPreamble(id: ProPresetId, layout: LayoutPrefs | undefined, hf: HeaderFooterPrefs | undefined): string {
+/** 1251 배선 B: 쪽 단 수. 1이면 지정 없음. */
+function pageColumns(n: number): { page: string; gutter: string } {
+  return n > 1 ? { page: `, columns: ${n}`, gutter: `#set columns(gutter: ${COLUMN_GUTTER})\n` } : { page: '', gutter: '' };
+}
+
+function buildProPreamble(id: ProPresetId, layout: LayoutPrefs | undefined, hf: HeaderFooterPrefs | undefined, columns = 1): string {
+  const cols = pageColumns(columns);
   const baseP = PRO_PRESET_BASELINE[id];
   const lp = parseLayout(layout);
   const p = lp
@@ -118,8 +124,8 @@ function buildProPreamble(id: ProPresetId, layout: LayoutPrefs | undefined, hf: 
 #show raw: set text(font: ("${PRESET_FONTS.mono}", "${PRESET_FONTS.sans}"), size: ${RAW_CODE_SIZE})
 #show heading: set block(sticky: true)
 #show raw.where(block: true): block.with(fill: rgb("#f8fafc"), inset: 8pt, radius: 4pt, width: 100%)
-#set page(paper: "${p.paper}", margin: ${p.margin}${c.header}, footer: ${c.footer}, numbering: ${c.numbering})
-#set par(leading: ${p.leading}, justify: ${p.justify})
+#set page(paper: "${p.paper}", margin: ${p.margin}${cols.page}${c.header}, footer: ${c.footer}, numbering: ${c.numbering})
+${cols.gutter}#set par(leading: ${p.leading}, justify: ${p.justify})
 `;
   if (id === 'academic') {
     return `${base}#set heading(numbering: "1.1")
@@ -144,9 +150,11 @@ export function buildTypstPreamble(
   isPro = false,
   layout?: LayoutPrefs,
   hf?: HeaderFooterPrefs,
+  /** 1251 배선 B: 문서 단 수(1~4). 없으면 프리셋 그대로 */
+  columns?: number,
 ): string {
   const resolved = resolvePreset(presetIn, isPro);
-  if (isProPresetId(resolved)) return buildProPreamble(resolved, layout, hf);
+  if (isProPresetId(resolved)) return buildProPreamble(resolved, layout, hf, columns);
   const preset: FreePresetId = resolved;
   const chrome = pageChrome(isPro, hf);
   const footer = chrome.footer;
@@ -165,13 +173,12 @@ export function buildTypstPreamble(
 #show raw.where(block: true): block.with(fill: rgb("#f8fafc"), inset: 8pt, radius: 4pt, width: 100%)
 `;
 
-  const pageCols = p.columns === 2 ? ', columns: 2' : '';
-  const page = `#set page(paper: "a4", margin: ${p.margin}${pageCols}${chrome.header}, footer: ${footer}, numbering: ${chrome.numbering})`;
+  const cols = pageColumns(columns ?? p.columns);
+  const page = `#set page(paper: "a4", margin: ${p.margin}${cols.page}${chrome.header}, footer: ${footer}, numbering: ${chrome.numbering})`;
 
   if (preset === '2col') {
     return `${base}${page}
-#set columns(gutter: ${COLUMN_GUTTER})
-#set par(leading: ${p.leading}, justify: ${p.justify})
+${cols.gutter}#set par(leading: ${p.leading}, justify: ${p.justify})
 #show heading.where(level: 1): set text(size: 12pt, weight: "bold")
 #show heading.where(level: 2): set text(size: 10pt, weight: "semibold")
 `;
@@ -179,7 +186,7 @@ export function buildTypstPreamble(
 
   if (preset === 'outline') {
     return `${base}${page}
-#set par(leading: ${p.leading}, justify: ${p.justify})
+${cols.gutter}#set par(leading: ${p.leading}, justify: ${p.justify})
 #set list(indent: 1em, spacing: 0.45em)
 #show heading.where(level: 1): it => block(below: 0.6em, text(size: 14pt, weight: "bold", it.body))
 #show heading.where(level: 2): it => block(above: 1em, below: 0.4em, text(size: 11pt, weight: "semibold", fill: rgb("#1e293b"), it.body))
@@ -188,7 +195,7 @@ export function buildTypstPreamble(
 
   // 'report' (A4 리포트)
   return `${base}${page}
-#set par(leading: ${p.leading}, justify: ${p.justify})
+${cols.gutter}#set par(leading: ${p.leading}, justify: ${p.justify})
 #show heading.where(level: 1): set text(size: 16pt, weight: "bold")
 #show heading.where(level: 2): set text(size: 12pt, weight: "semibold")
 `;

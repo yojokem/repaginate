@@ -11,9 +11,9 @@ describe('1197 W2: 구역별 포맷 옵션(setZoneStyle, columns)', () => {
     expect(setZoneStyle(doc, 'zz', { columns: 1 })).toEqual({ ok: false, reason: 'missing' });
   });
 
-  it('잘못된 columns 값(3)은 버려지고, 빈 style({})은 오버라이드 해제', () => {
+  it('잘못된 columns 값(5)은 버려지고, 빈 style({})은 오버라이드 해제', () => {
     const doc = parseZones({ version: 1, zones: [z('a', 10, 20, { style: { columns: 1 } })] }, 100)!;
-    const r1 = setZoneStyle(doc, 'a', { columns: 3 });
+    const r1 = setZoneStyle(doc, 'a', { columns: 5 });
     expect(r1.ok && r1.doc?.zones[0].style).toBeUndefined();
     const doc2 = parseZones({ version: 1, zones: [z('a', 10, 20, { style: { columns: 2 } })] }, 100)!;
     const r2 = setZoneStyle(doc2, 'a', {});

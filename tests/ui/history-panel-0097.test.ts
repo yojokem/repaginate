@@ -20,7 +20,7 @@ describe('0097 history panel wiring', () => {
     const ready = app.indexOf('const historyReady = historyCtl.init()');
     const auto = app.indexOf('historyCtl.autoSnapshot()');
     expect(ready).toBeGreaterThan(0);
-    expect(auto).toBeGreaterThan(app.indexOf('await saveDraft(preset, textarea.value)'));
+    expect(auto).toBeGreaterThan(app.indexOf('await saveDraft(preset, textarea.value, '));
     expect(app.slice(auto - 120, auto)).toContain('await historyReady;');
     expect(app).toContain('await historyCtl.init().catch(() => undefined); // 0097');
     const panel = readFileSync('src/ui/history-panel.ts', 'utf8');

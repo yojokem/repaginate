@@ -1,4 +1,5 @@
 import { MAX_CLIPBOARD_HTML_CHARS, clipboardHtmlToMarkdown } from './paste-html';
+import { parseColumns, parseZones, type DocZones, type ZoneColumns } from './zones';
 // 로컬 .rpage · .md · .txt 파일 저장/불러오기 방어 유틸 (#282 + #296 정합)
 // - 저장 필드 정본: schemaVersion: 1, app: "repaginate", preset, markdown, updatedAt
 // - 불러오기 시 markdown ?? source 하위호환 (#245 → #296)
@@ -82,6 +83,22 @@ export interface RpageV1 {
   meta?: RpageMeta;
   /** 0081 v2: 머리글/바닥글/쪽번호. 무료·Pro 모두 렌더 반영(842 §3), 무료는 하단 표기 유지. */
   hf?: HeaderFooterPrefs;
+  /** 1251 배선 A: 자유 구역. 선택 필드라 schemaVersion은 1 그대로이고, 이 필드를 모르는 이전 버전은 무시한다. */
+  zones?: DocZones;
+  /** 1251 배선 B: 문서 단 수(1~4). 없으면 프리셋 기본 */
+  columns?: ZoneColumns;
+}
+
+/** 1251: 구역 관련 선택 필드 묶음. */
+export interface RpageExtra {
+  zones?: DocZones;
+  columns?: ZoneColumns;
+}
+
+function parseExtra(o: { zones?: unknown; columns?: unknown } | undefined, textLength: number): RpageExtra {
+  const zones = parseZones(o?.zones, textLength);
+  const columns = parseColumns(o?.columns);
+  return { ...(zones ? { zones } : {}), ...(columns ? { columns } : {}) };
 }
 
 /** 모르는 값·범위 밖 값은 버린다(에러 아님). 두 값이 모두 유효할 때만 LayoutPrefs를 돌려준다. */
@@ -119,7 +136,7 @@ function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
-interface ParsedRpage {
+interface ParsedRpage extends RpageExtra {
   preset: PresetId;
   markdown: string;
   /** schemaVersion > 1 — 상위 버전 포워드 호환으로 불러온 경우 true (#245 규칙 3) */
@@ -171,7 +188,7 @@ export function parseRpage(json: string, opts: { skipSizeCheck?: boolean } = {})
   if (meta) out.meta = meta;
   const hf = parseHf(p.hf);
   if (hf) out.hf = hf;
-  return out;
+  return Object.assign(out, parseExtra(p, markdown.length));
 }
 
 export function buildRpagePayload(
@@ -180,6 +197,7 @@ export function buildRpagePayload(
   layout?: LayoutPrefs,
   meta?: RpageMeta,
   hf?: HeaderFooterPrefs,
+  extra?: RpageExtra,
 ): RpageV1 {
   const payload: RpageV1 = {
     schemaVersion: 1,
@@ -194,7 +212,7 @@ export function buildRpagePayload(
   if (m) payload.meta = m;
   const h = parseHf(hf);
   if (h) payload.hf = h;
-  return payload;
+  return Object.assign(payload, parseExtra(extra, markdown.length));
 }
 
 /** 0031: 직렬화 결과가 2 MB를 넘으면 내려받기 전에 거부한다(불러오기 상한과 대칭). */
@@ -204,8 +222,9 @@ export function serializeRpage(
   layout?: LayoutPrefs,
   meta?: RpageMeta,
   hf?: HeaderFooterPrefs,
+  extra?: RpageExtra,
 ): string {
-  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout, meta, hf));
+  const json = JSON.stringify(buildRpagePayload(preset, markdown, layout, meta, hf, extra));
   if (utf8Bytes(json) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   return json;
 }
@@ -216,8 +235,9 @@ export function exportRpage(
   layout?: LayoutPrefs,
   meta?: RpageMeta,
   hf?: HeaderFooterPrefs,
+  extra?: RpageExtra,
 ): void {
-  const json = serializeRpage(preset, markdown, layout, meta, hf);
+  const json = serializeRpage(preset, markdown, layout, meta, hf, extra);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -232,13 +252,13 @@ export function exportRpage(
 
 export async function importLocalFile(
   file: File,
-): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs; meta?: RpageMeta; hf?: HeaderFooterPrefs }> {
+): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs; meta?: RpageMeta; hf?: HeaderFooterPrefs } & RpageExtra> {
   if (file.size > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   const text = await file.text();
   if (file.name.toLowerCase().endsWith('.rpage')) {
     // 0031: 유효한 layout은 버리지 않고 돌려준다(298 #4 P5 왕복 보존). 0081: 호출부(app.ts)가 layout·hf를 조판·저장에 반영.
-    const { preset, markdown, layout, meta, hf } = parseRpage(text, { skipSizeCheck: true });
-    return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}), ...(hf ? { hf } : {}) };
+    const { preset, markdown, layout, meta, hf, zones, columns } = parseRpage(text, { skipSizeCheck: true });
+    return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}), ...(hf ? { hf } : {}), ...(zones ? { zones } : {}), ...(columns ? { columns } : {}) };
   }
   const decoded = decodePlainText(new Uint8Array(await file.arrayBuffer()));
   if (isHtmlFileName(file.name)) return { markdown: htmlFileToMarkdown(decoded) }; // 0172(가칭)

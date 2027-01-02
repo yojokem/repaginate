@@ -28,7 +28,7 @@ describe('0105 zone panel app wiring (free, no gate, no .rpage zones)', () => {
     expect(app).toContain('editorCol.append(formatBar, textarea, historyPanel.el, zonePanel.el, reviewPanel.el); // 0137');
     expect(app).toContain('    if (zoneCtl.guard(d.edit)) {\n      textarea.value = zoneText;');
     expect(app.match(/if \(!syncZonesAfterInput\(\)\) return;/g)?.length).toBe(2);
-    expect(app.match(/resetZones\(\); \/\/ 0105/g)?.length).toBeGreaterThanOrEqual(8);
+    expect(app.match(/resetZones\(.*\); \/\/ 0105/g)?.length).toBeGreaterThanOrEqual(8);
     const rpage = readFileSync('src/lib/rpage-io.ts', 'utf8');
     expect(rpage).not.toContain('zoneCtl');
     expectProSwitchIntact();
