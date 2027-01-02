@@ -48,7 +48,7 @@ import { createFindPanel, createFindReplaceController } from './find-replace'; /
 import type { ProbeWorker } from './regex-guard'; // 0144
 import { createReviewController, createReviewPanel } from './review-panel';
 import { idbHistoryStorage } from '../lib/version-history-idb';
-import { importOfficeFile, isOfficeImportName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
+import { importOfficeFile, isOfficeImportName, isRejectedOfficeName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
 import { parseLocalOfficeDocumentInWorker } from '../lib/doc-import';
 import { createHwp5Adapter } from '../lib/doc-import/hwp5-adapter'; // 0140
 import { createImportReportController, createImportReportPanel } from './import-report'; // 0141
@@ -1024,6 +1024,12 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
+    if (isRejectedOfficeName(file.name)) {
+      // 0158 MED-1114-1: .docm 등은 importLocalFile 텍스트 경로로 폴스루하지 않는다. 원고·초안 무터치.
+      fileInput.value = '';
+      showToast('UNSUPPORTED_BROWSER', OFFICE_IMPORT_MESSAGES.REJECTED);
+      return;
+    }
     if (isOfficeImportName(file.name)) {
       // 0139: .hwpx·.pptx는 본문 글만 옮긴다. 서식·meta·layout·hf는 기본값으로 돌린다.
       try {

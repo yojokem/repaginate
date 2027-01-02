@@ -6,17 +6,26 @@ import type { DocImportResult } from '../lib/doc-import/types';
 
 export const OFFICE_IMPORT_EXTS = ['.hwpx', '.pptx', '.hwp', '.docx'] as const; // 0154 .docx
 
+// 0158 MED-1114-1: 매크로·구형 바이너리 오피스는 일반 텍스트 경로로 흘려보내지 않고 즉시 거부한다(기존 원고 보존).
+export const OFFICE_REJECT_EXTS = ['.docm', '.dotm', '.pptm', '.ppsm', '.potm', '.xlsm', '.doc', '.ppt', '.xls'] as const;
+
 export const OFFICE_IMPORT_MESSAGES = {
   READING: '문서를 읽는 중입니다.',
   DONE: (name: string): string => `${name}의 글을 불러왔습니다. 서식은 본문 글만 옮깁니다.`,
   EMPTY: '문서에서 옮길 글을 찾지 못했습니다.',
   // 0148 OBS-1066-1: 가져오기 단계의 크기·압축비 거부는 조판 64 KB 한도와 원인이 다르다. 절단 버튼 없이 안내만 한다.
+  REJECTED: '매크로가 든 문서나 예전 오피스 형식은 열지 않아요. .docx·.pptx로 저장한 뒤 다시 불러와 주세요. 지금 원고는 그대로 둡니다.', // 0158
   TOO_LARGE: '문서가 너무 크거나 압축 구조가 비정상이라 안전을 위해 열지 않았어요. 파일을 나눠 저장한 뒤 다시 불러와 주세요.',
 } as const;
 
 export function isOfficeImportName(name: string): boolean {
   const n = name.trim().toLowerCase();
   return OFFICE_IMPORT_EXTS.some((ext) => n.endsWith(ext));
+}
+
+export function isRejectedOfficeName(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return OFFICE_REJECT_EXTS.some((ext) => n.endsWith(ext)); // 0158
 }
 
 export type OfficeImportOutcome =
