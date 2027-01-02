@@ -7,10 +7,12 @@ const req = (auth?: string) =>
   new Request('https://repaginate.app/ops/summary', { headers: auth ? { Authorization: auth } : {} });
 
 describe('0177 GET /ops/summary (운영자 키 잠금 · 읽기 전용 집계)', () => {
-  it('1. OPS_KEY 미설정 또는 24자 미만이면 404(기본 잠김) · 조회 0', async () => {
+  it('1. OPS_KEY 미설정 또는 32자 미만이면 404(기본 잠김) · 조회 0', async () => {
     const f = vi.fn();
     expect((await handleOpsSummary({ request: req(`Bearer ${KEY}`), env: {} }, f)).status).toBe(404);
     expect((await handleOpsSummary({ request: req('Bearer short'), env: { OPS_KEY: 'short' } }, f)).status).toBe(404);
+    const k31 = 'k'.repeat(31); // 0181: 경계값. 맞는 키라도 31자면 잠김
+    expect((await handleOpsSummary({ request: req(`Bearer ${k31}`), env: { OPS_KEY: k31 } }, f)).status).toBe(404);
     expect(f).not.toHaveBeenCalled();
   });
 

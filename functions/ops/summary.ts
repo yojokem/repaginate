@@ -1,6 +1,6 @@
 // Cloudflare Pages Function — GET /ops/summary (1212 · 1215 §4 /ops 운영자 관리 페이지 1차)
 // 운영자 키 잠금 + 최근 14일 익명 집계(이벤트 × 일자 건수)만 돌려준다. 쓰기 0 · 결제 0 · 외부 발신 0 · Zero-PII.
-// 비밀값(운영자 콘솔에서만 설정): OPS_KEY(24자 이상) · CF_ACCOUNT_ID · OPS_AE_TOKEN(Analytics 읽기 전용) · OPS_AE_DATASET.
+// 비밀값(운영자 콘솔에서만 설정): OPS_KEY(32자 이상, 무작위 32바이트 값 권장) · CF_ACCOUNT_ID · OPS_AE_TOKEN(Analytics 읽기 전용) · OPS_AE_DATASET.
 // OPS_KEY가 없으면 이 경로는 없는 것처럼 404로 답한다(기본 잠김).
 import { buildAeSummaryQuery, constantTimeEqual, aeRowsToDays, OPS_WINDOW_DAYS } from '../../src/ops/ops-metrics';
 
@@ -13,7 +13,7 @@ export interface OpsEnv {
 
 type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<Response>;
 
-const MIN_KEY_LENGTH = 24;
+const MIN_KEY_LENGTH = 32; // 0181 (1232 §4): 속도 제한이 없어도 추측할 수 없도록 무작위 32바이트(base64 43자) 값을 쓴다
 const ACCOUNT_RE = /^[a-f0-9]{32}$/;
 const BASE_HEADERS = {
   'Cache-Control': 'no-store',
