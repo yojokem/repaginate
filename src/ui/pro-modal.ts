@@ -9,12 +9,18 @@ export const ENABLE_PRO_UI = false;
 export const POLAR_PRO_CHECKOUT_URL =
   'https://buy.polar.sh/polar_cl_Fy1x0v2HFUqcDZt5hXCX2l3ZCofaiOXmN5RTD1YMASH';
 
+// 1219 (운영자 18:15 "베타 기간 동안 프로는 쓸 수 있게"): 베타 동안 Pro 기능을 결제 없이 연다.
+// 결제 UI(ENABLE_PRO_UI)와 별개의 단일 스위치. 베타 종료 = 이 1줄을 false로 + tests/ui/beta-switch-0178.test.ts 핀 1줄.
+export const BETA_PRO_OPEN = true;
+
 export interface FeatureGate {
   isPro: boolean;
   showUpgradeCta: boolean;
 }
 
-export function resolveFeatureGate(isPro: boolean, enableProUi = ENABLE_PRO_UI): FeatureGate {
+export function resolveFeatureGate(isPro: boolean, enableProUi = ENABLE_PRO_UI, betaProOpen = BETA_PRO_OPEN): FeatureGate {
+  // 0178: 베타 중에는 게이트를 모두 열고 결제 유도(업그레이드 CTA)는 띄우지 않는다. 새 게이트 0 · 편집 잠금 0.
+  if (betaProOpen) return { isPro: true, showUpgradeCta: false };
   return {
     isPro: enableProUi ? isPro : false,
     showUpgradeCta: enableProUi && !isPro,

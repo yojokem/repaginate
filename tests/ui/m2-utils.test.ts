@@ -128,13 +128,14 @@ describe('M3 — P2 wipe 입력 경합 방지 가드', () => {
 describe('M2 #300 — v0.1 무료 게이트(pro-modal) & 내장 샘플 3종 무결성', () => {
   it('9. v0.1 기본값은 ENABLE_PRO_UI=false로 Pro CTA를 비노출한다', () => {
     expectProSwitchIntact();
-    expect(resolveFeatureGate(false, false)).toEqual({ isPro: false, showUpgradeCta: false });
-    expect(resolveFeatureGate(true, false)).toEqual({ isPro: false, showUpgradeCta: false });
+    // 0178: 결제 UI 분기만 본다 → 베타 스위치(3번째 인자)는 false로 명시
+    expect(resolveFeatureGate(false, false, false)).toEqual({ isPro: false, showUpgradeCta: false });
+    expect(resolveFeatureGate(true, false, false)).toEqual({ isPro: false, showUpgradeCta: false });
   });
 
   it('10. v0.2 플래그(enableProUi=true) 전환 시 Free/Pro 분기가 정상 동작한다', () => {
-    expect(resolveFeatureGate(false, true)).toEqual({ isPro: false, showUpgradeCta: true });
-    expect(resolveFeatureGate(true, true)).toEqual({ isPro: true, showUpgradeCta: false });
+    expect(resolveFeatureGate(false, true, false)).toEqual({ isPro: false, showUpgradeCta: true });
+    expect(resolveFeatureGate(true, true, false)).toEqual({ isPro: true, showUpgradeCta: false });
   });
 
   it('11. 내장 샘플 3종(2col·outline·report)이 모두 2 KB 이하이며 markdownToTypst를 무오류 통과한다', () => {

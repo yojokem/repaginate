@@ -14,9 +14,10 @@ describe('0175 Pro 스위치 단일 핀', () => {
     expectProSwitchIntact();
   });
   it('양쪽 값에서 게이트 분기가 맞다', () => {
-    expect(resolveFeatureGate(true, false)).toEqual({ isPro: false, showUpgradeCta: false });
-    expect(resolveFeatureGate(false, false)).toEqual({ isPro: false, showUpgradeCta: false });
-    expect(resolveFeatureGate(true, true)).toEqual({ isPro: true, showUpgradeCta: false });
-    expect(resolveFeatureGate(false, true)).toEqual({ isPro: false, showUpgradeCta: true });
+    // 0178: 결제 UI 분기만 보므로 베타 스위치는 끈 상태(false)로 명시한다.
+    expect(resolveFeatureGate(true, false, false)).toEqual({ isPro: false, showUpgradeCta: false });
+    expect(resolveFeatureGate(false, false, false)).toEqual({ isPro: false, showUpgradeCta: false });
+    expect(resolveFeatureGate(true, true, false)).toEqual({ isPro: true, showUpgradeCta: false });
+    expect(resolveFeatureGate(false, true, false)).toEqual({ isPro: false, showUpgradeCta: true });
   });
 });
