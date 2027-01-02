@@ -52,6 +52,7 @@ import { createExportSelect } from './export-select';
 import { pdfToMarkdown } from '../lib/doc-import/pdf-text';
 import { idbHistoryStorage } from '../lib/version-history-idb';
 import { importOfficeFile, isOfficeImportName, isRejectedOfficeName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
+import { createEmptyState, syncEmptyState, FILE_OPEN_FAILED } from './empty-state'; // 0176 W3
 import { parseLocalOfficeDocumentInWorker } from '../lib/doc-import';
 import { createHwp5Adapter } from '../lib/doc-import/hwp5-adapter'; // 0140
 import { createImportReportController, createImportReportPanel } from './import-report'; // 0141
@@ -357,6 +358,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     iosNote.textContent = 'iOS Safari에서는 [PDF 저장]을 눌러 전체 페이지를 확인·저장할 수 있어요.';
     previewWrap.appendChild(iosNote);
   }
+  const emptyState = createEmptyState(document); // 0176 W3: 빈 상태 첫 사용 안내(미리보기 영역 · 본문 입력 시 숨김)
+  previewWrap.appendChild(emptyState);
   // 0037: 편집 보조 툴바(편집 영역 바로 위, 같은 열 폭) + 단축키 도움말. textarea 1개 모델 유지.
   const editorCol = document.createElement('div');
   editorCol.className = 'rp-editor-col';
@@ -847,6 +850,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     const view = buildOutlinePanel(textarea.value);
     outlineItems = view.items;
     outlinePanel.hidden = view.empty;
+    syncEmptyState(emptyState, textarea.value); // 0176
     outlineCaption.textContent = view.caption;
     outlineList.innerHTML = view.html; // 이스케이프 완료(outlineToHtml), 원문 직접 삽입 0
   }
@@ -1053,7 +1057,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         statusEl.textContent = quiet ? `${done} ${quiet}` : done;
       } catch (err) {
         statusEl.textContent = '';
-        showNotice(err instanceof Error ? err.message : '파일을 불러올 수 없습니다.');
+        showNotice(err instanceof Error ? err.message : FILE_OPEN_FAILED);
       } finally {
         fileInput.value = '';
       }
@@ -1116,7 +1120,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         importReport.hide();
       }
     } catch (err) {
-      showToast('SYNTAX_PARSE_ERROR', err instanceof Error ? err.message : '파일을 불러올 수 없습니다.');
+      showToast('SYNTAX_PARSE_ERROR', err instanceof Error ? err.message : FILE_OPEN_FAILED);
     } finally {
       fileInput.value = '';
     }
