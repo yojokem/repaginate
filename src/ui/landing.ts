@@ -3,6 +3,7 @@ import { resolvePrefillTarget } from '../lib/prefill';
 import { ENABLE_PRO_UI, POLAR_PRO_CHECKOUT_URL } from './pro-modal';
 import { BRAND_SOURCE_ATTR, brandSourceMedia, getThemeController } from '../lib/theme';
 import { createThemeToggle } from './theme-toggle';
+import { createLandingBetaNotice, resolvePricingFreeDetail } from './beta-notice';
 
 /** 235-클로드 C-1-1 · 237-피클 확정 에디토리얼 컬러 토큰 정본 */
 export const EDITORIAL_TOKENS = Object.freeze({
@@ -305,6 +306,7 @@ export function mountRepaginateLanding(
   trust.textContent = copy.trustLine;
 
   hero.append(h1, lead, ctaRow, ctaNote, trust);
+  ctaRow.before(...createLandingBetaNotice()); // 0180: 베타 배지·한 줄은 CTA 위
 
   // 0171(가칭) 1169: 2열 히어로 오른쪽 실물 미리보기(링크·버튼 0, 주 CTA는 왼쪽 하나뿐)
   const preview = document.createElement('figure');
@@ -375,7 +377,7 @@ export function mountRepaginateLanding(
   freeTh.scope = 'row';
   freeTh.textContent = copy.pricingFreeTitle;
   const freeTd = document.createElement('td');
-  freeTd.textContent = copy.pricingFreeDetail;
+  freeTd.textContent = resolvePricingFreeDetail(copy.pricingFreeDetail); // 0180: 베타 중에는 하단 표기가 빠지므로 문구도 함께 바뀐다
   freeRow.append(freeTh, freeTd);
 
   const proRow = document.createElement('tr');

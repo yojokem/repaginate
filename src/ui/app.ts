@@ -29,6 +29,7 @@ import {
 } from '../lib/mobile-env';
 import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
+import { createAppBetaBadge, createBetaProGateNote } from './beta-notice';
 import { createBrandKitPanel } from './brand-kit-panel';
 import { createMergePanel, downloadRpageJson } from './merge-panel';
 import { createLayoutPanel } from './layout-panel';
@@ -232,6 +233,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     presetBtns.set(id, btn);
     presetGroup.appendChild(btn);
   }
+  presetGroup.append(...createBetaProGateNote()); // 0180: 고급 판형 버튼 옆
   let pendingPresetNotice: string | null = null; // 0079: 다음 조판 완료 시 상태 줄에 1회 표시
 
   // 0038: 열어 둔 .rpage의 예약 meta(docId·rev). v0.2 UI는 만들거나 보여주지 않는다.
@@ -298,6 +300,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const theme = getThemeController();
   const themeToggle = createThemeToggle(theme);
   header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn, themeToggle.el);
+  brand.after(...createAppBetaBadge()); // 0180
   exportPdfBtn.after(createExportSelect(() => textarea.value, (message) => showNotice(message))); // 기둥2
 
   // 0087: 브랜드 키트 패널(842 §3 2번). gate.isPro일 때만 보인다. ENABLE_PRO_UI=false(v0.1)에서는 항상 hidden.
@@ -317,6 +320,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     },
   );
   header.insertBefore(brandKitPanel.el, themeToggle.el);
+  brandKitPanel.el.querySelector('.rp-brand-kit-body')?.prepend(...createBetaProGateNote()); // 0180
   brandKitPanel.sync();
 
   // 0138: 여러 원고 합치기(842 §3 4번 배치·병합). gate.isPro일 때만 보인다. ENABLE_PRO_UI=false(v0.1)에서는 항상 hidden.
@@ -334,6 +338,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     },
   );
   header.insertBefore(mergePanel.el, themeToggle.el);
+  mergePanel.el.querySelector('.rp-brand-kit-body')?.prepend(...createBetaProGateNote()); // 0180
   mergePanel.sync();
 
   // 3) 본문 워크스페이스 (네이티브 <textarea> + A4 미리보기 data-testid="preview-canvas")

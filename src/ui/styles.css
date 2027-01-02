@@ -386,7 +386,7 @@ html, body {
 /* 0171(가칭) 실물 A4 미리보기: 종이 한 장(1px --rule 테두리, 그림자 0 · 182 §5 금지 7) */
 .rp-landing-preview {
   grid-column: 2;
-  grid-row: 1 / span 5;
+  grid-row: 1 / span 7;
   align-self: start;
   margin: 0;
   /* 0173(가칭) 1188 §3-①: 편집기 창 크롬(빈 헤어라인 상단 바 + 중립 캔버스). 안쪽은 엔진 실물 PNG 그대로 */
@@ -815,6 +815,16 @@ html, body {
   .rp-footer { flex-wrap: wrap; row-gap: 2px; }
   .rp-footer > span[role="status"] { flex: 1 1 0; }
   .rp-save-hint { order: -1; flex: 1 0 100%; overflow: visible; text-overflow: clip; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
+}
+
+/* 0180 (1225 §2): 베타 배지·안내. 배경 투명 · 테두리 1px · 본문색. 새 색 토큰 0. 패널 안 표기는 펼쳤을 때만 보인다 */
+.rp-beta-badge { display: inline-block; flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--rp-border); border-radius: 999px; color: var(--rp-text); font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.rp-landing-beta { place-self: start; margin: 0 0 8px; border-color: var(--rule); color: var(--ink); font-size: 13px; }
+.rp-landing-beta-sub { margin: 0 0 20px; font-size: 15px; line-height: 1.6; color: var(--ink); word-break: keep-all; }
+.rp-beta-gate { align-self: center; margin-left: 6px; color: var(--rp-muted); font-size: 12px; white-space: nowrap; }
+/* 배지가 있을 때만: 400px 이하에서 로고 글자를 접어 첫 판형 버튼이 PDF 저장 버튼에 가리지 않게 한다(마크·aria-label 유지) */
+@media (max-width: 400px) {
+  .rp-brand-link:has(+ .rp-beta-badge) > span { display: none; }
 }
 
 /* 0080 (826-클로드C·827 §5): 640px 이하에서 상태 문구도 줄바꿈 허용(말줄임 0, 0077 동형). 저장 약속 문구가 끝까지 읽힌다. 641px 이상 불변 */
