@@ -13,6 +13,11 @@
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 
+# 0183 (LOW-1224-1): 끝 슬래시 /ops/ 로 들어와도 같은 헤더
+/ops/
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
 /sw.js
   Cache-Control: no-cache
 

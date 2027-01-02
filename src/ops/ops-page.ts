@@ -12,7 +12,7 @@ import {
   OPS_WINDOW_DAYS,
   type OpsSummary,
 } from './ops-metrics';
-import { ENABLE_PRO_UI } from '../ui/pro-modal';
+import { BETA_PRO_OPEN, ENABLE_PRO_UI } from '../ui/pro-modal';
 
 export type OpsFetchResult =
   | { status: 'ok'; summary: OpsSummary }
@@ -44,6 +44,7 @@ export const OPS_COPY = Object.freeze({
   tableCaption: `최근 ${OPS_WINDOW_DAYS}일 일자별 건수`,
   proOn: 'Pro 판매: 켜짐',
   proOff: 'Pro 판매: 꺼짐 · 지금은 전 기능 무료로 운영 중',
+  proBeta: 'Pro 판매: 꺼짐 · 베타 기간이라 Pro 기능까지 모두 열려 있음',
   pending: '결제 완료 · 환불 요청 · 오류 신고는 다음 단계(운영자 장부)에서 추가돼요.',
 });
 
@@ -69,11 +70,14 @@ export interface OpsPageDeps {
   now?: () => Date;
   /** 1217: Pro 판매 스위치 상태 표시(기본 = 단일 핀 ENABLE_PRO_UI). 시험에서만 바꾼다. */
   proEnabled?: boolean;
+  /** 0183 (LOW-1224-2): 베타 개방 스위치 상태(기본 = 단일 핀 BETA_PRO_OPEN). 시험에서만 바꾼다. */
+  betaOpen?: boolean;
 }
 
 /** 1217: 운영자가 Pro 판매 스위치 상태를 한눈에 보게 한다(읽기 전용 · 이 화면에서 바꾸지 않음). */
-export function proStatusText(enabled: boolean): string {
-  return enabled ? OPS_COPY.proOn : OPS_COPY.proOff;
+export function proStatusText(enabled: boolean, betaOpen = false): string {
+  if (enabled) return OPS_COPY.proOn;
+  return betaOpen ? OPS_COPY.proBeta : OPS_COPY.proOff; // 0183: 베타 개방 중이면 Pro가 열려 있음을 그대로 보인다
 }
 
 type ViewMode = 'cards' | 'table';
@@ -95,6 +99,7 @@ export function mountOpsPage(root: HTMLElement, deps: OpsPageDeps = {}): () => v
   const fetchSummary = deps.fetchSummary ?? fetchOpsSummary;
   const now = deps.now ?? (() => new Date());
   const proEnabled = deps.proEnabled ?? ENABLE_PRO_UI;
+  const betaOpen = deps.betaOpen ?? BETA_PRO_OPEN; // 0183
   let key = '';
   let mode: ViewMode = 'cards';
   let last: OpsSummary | null = null;
@@ -241,7 +246,7 @@ export function mountOpsPage(root: HTMLElement, deps: OpsPageDeps = {}): () => v
     head.append(
       el(doc, 'h1', 'rp-ops-title', OPS_COPY.title),
       el(doc, 'p', 'rp-ops-muted', `${OPS_COPY.rangeNote} · 갱신 ${hhmm(summary.generatedAt, now())}`),
-      el(doc, 'p', 'rp-ops-pro', proStatusText(proEnabled)),
+      el(doc, 'p', 'rp-ops-pro', proStatusText(proEnabled, betaOpen)),
       toolbar(),
     );
     const parts: HTMLElement[] = [head];
