@@ -141,10 +141,11 @@ export function createSyncHandler(d: SyncDeps): (req: Request) => Promise<Respon
       if (r.id === 'auth.request') {
         const email = typeof body.email === 'string' ? normalizeEmail(body.email) : null;
         if (!email) return err(400, 'email');
-        const ip = req.headers.get('CF-Connecting-IP') ?? '';
+        // LOW-654-1: 헤더가 없으면(설정 실수·로컬) IP 상한을 건너뛰지 않고 한 통(`none`)으로 묶어 센다. 키는 H()로 해시되어 원문 IP 저장 0.
+        const ip = (req.headers.get('CF-Connecting-IP') ?? '').trim() || 'none';
         const eh = await H(`email:${email}`);
         // MED-358-1: IP 해시 5회/10분 · 이메일 HMAC 3회/시간(304·311)
-        if ((ip && (await overLimit(`rate:ip:${ip}`, RATE.authIp))) || (await overLimit(`rate:e:${eh}`, RATE.authEmail))) return err(429, 'rate_limited');
+        if ((await overLimit(`rate:ip:${ip}`, RATE.authIp)) || (await overLimit(`rate:e:${eh}`, RATE.authEmail))) return err(429, 'rate_limited');
         // 0184: IP·이메일 판정을 통과한 요청만 전역 일일 상한을 센다(막힌 시도가 전역 몫을 갉아먹지 않게). 응답은 같은 429.
         if (await overLimit('rate:auth:global', RATE.authGlobal)) return err(429, 'rate_limited');
         const token = b64url(random(32));
