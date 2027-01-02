@@ -1,3 +1,4 @@
+import { MAX_CLIPBOARD_HTML_CHARS, clipboardHtmlToMarkdown } from './paste-html';
 // 로컬 .rpage · .md · .txt 파일 저장/불러오기 방어 유틸 (#282 + #296 정합)
 // - 저장 필드 정본: schemaVersion: 1, app: "repaginate", preset, markdown, updatedAt
 // - 불러오기 시 markdown ?? source 하위호환 (#245 → #296)
@@ -239,7 +240,24 @@ export async function importLocalFile(
     const { preset, markdown, layout, meta, hf } = parseRpage(text, { skipSizeCheck: true });
     return { preset, markdown, ...(layout ? { layout } : {}), ...(meta ? { meta } : {}), ...(hf ? { hf } : {}) };
   }
-  return { markdown: decodePlainText(new Uint8Array(await file.arrayBuffer())) }; // .md / .txt 직통 (0091)
+  const decoded = decodePlainText(new Uint8Array(await file.arrayBuffer()));
+  if (isHtmlFileName(file.name)) return { markdown: htmlFileToMarkdown(decoded) }; // 0172(가칭)
+  return { markdown: decoded }; // .md / .txt 직통 (0091)
+}
+
+/** 0172(가칭): .html·.htm 파일 열기. 붙여넣기(0046 paste-html)와 같은 비활성 파서로 본문 글만 옮긴다. */
+export const HTML_FILE_TOO_LARGE_MESSAGE = 'HTML 파일은 글자 수 512,000자까지 열 수 있어요. 지금 원문은 그대로 있어요.';
+export const HTML_FILE_EMPTY_MESSAGE = 'HTML 파일에서 옮길 본문을 찾지 못했어요. 지금 원문은 그대로 있어요.';
+
+export function isHtmlFileName(name: string): boolean {
+  return /\.html?$/i.test(name);
+}
+
+export function htmlFileToMarkdown(html: string): string {
+  if (html.length > MAX_CLIPBOARD_HTML_CHARS) throw new Error(HTML_FILE_TOO_LARGE_MESSAGE);
+  const md = clipboardHtmlToMarkdown(html).trim();
+  if (!md) throw new Error(HTML_FILE_EMPTY_MESSAGE);
+  return md;
 }
 
 /**

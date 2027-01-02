@@ -31,7 +31,7 @@ describe('0158 office reject', () => {
     expect(block).toContain("showToast('UNSUPPORTED_BROWSER', OFFICE_IMPORT_MESSAGES.REJECTED)");
     expect(block).toContain('return;');
     expect(block).not.toMatch(/textarea|triggerCompile|saveDraft/);
-    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154");
+    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172");
   });
 
   it('uses an existing catalog code and plain copy', () => {

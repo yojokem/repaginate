@@ -256,7 +256,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154
+  fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172
   fileInput.hidden = true;
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
@@ -1081,8 +1081,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       resetZones(); // 0105
       triggerCompile();
       hfPanel.refresh(); // 0112
-      if (/\.(md|txt)$/i.test(file.name)) {
-        const quiet = importReport.show(imported.markdown); // 0141: .md·.txt도 같은 요약
+      if (/\.(md|txt|html?)$/i.test(file.name)) {
+        const quiet = importReport.show(imported.markdown); // 0141: .md·.txt도 같은 요약 · 0172 .html
         if (quiet) statusEl.textContent = `${file.name} 파일을 불러왔습니다. ${quiet}`;
       } else {
         importReport.hide();

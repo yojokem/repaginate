@@ -123,7 +123,7 @@ describe('0154 .docx import adapter', () => {
     expect(isOfficeImportName('Report.DOCX')).toBe(true);
     expect(isOfficeImportName('a.docm')).toBe(false);
     const src = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
-    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154");
+    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172");
     const mod = readFileSync(new URL('../../src/lib/doc-import/docx-parser.ts', import.meta.url), 'utf8');
     expect(mod).not.toMatch(/innerHTML|fetch\(|isPro|eval\(/);
   });

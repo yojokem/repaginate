@@ -33,7 +33,7 @@ describe('0139 office import wiring', () => {
 
   it('app.ts wires the worker parser into the open-file input', () => {
     const src = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
-    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154");
+    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172");
     expect(src).toContain('parseLocalOfficeDocumentInWorker(f, n, { truncateToTypstLimit: true, hwpxAdapter: createHwp5Adapter() })');
     expect(src).toContain('if (isOfficeImportName(file.name)) {');
     const mod = readFileSync(new URL('../../src/ui/office-import.ts', import.meta.url), 'utf8');
