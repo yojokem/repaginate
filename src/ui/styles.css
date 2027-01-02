@@ -821,6 +821,11 @@ html, body {
 .rp-history summary::-webkit-details-marker, .rp-zones summary::-webkit-details-marker { display: none; }
 .rp-format-bar { flex-shrink: 0; }
 
+/* 1310-클로드B 차단 1 수선: <details>를 없앤 disclosure.ts의 div는 브라우저가 닫힘 본문을 스스로
+   숨기지 않는다. disclosure.ts가 붙이는 data-disclosure로, summary를 뺀 나머지 자식만 닫힘일 때
+   숨긴다(펼치면 그대로 보임). 무료 · 게이트 없음 */
+[data-disclosure]:not([open]) > :not(summary) { display: none; }
+
 /* 0110 (953 OBS-953-1): 1023px 이하 50:50 분할에서 편집 열이 넘치면 스크롤로 닿게 한다. 편집창은 96px 아래로 줄지 않고, 두 패널은 눌리지 않는다. 1024px 이상 불변 · 무료 · 게이트 없음 */
 @media (max-width: 1023px) {
   .rp-editor-col { overflow-y: auto; }
