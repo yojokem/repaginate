@@ -73,11 +73,22 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     },
     rejectAll() {
       if (items.length === 0) return REVIEW_MESSAGES.EMPTY;
-      const before = deps.getText();
-      const r = resolveAll(before, items, 'reject');
-      if (r.text !== before && deps.canSetText && !deps.canSetText(r.text)) return REVIEW_MESSAGES.LOCKED;
-      if (r.text !== before) deps.setText(r.text);
-      items = r.items;
+      // 0157 (LOW-1035-1): 한 덩어리 대신 항목마다 뒤에서부터 되돌린다. 잠긴 구역과 실제로 겹친 항목만 남기고(LOCKED),
+      // 본문도 항목마다 따로 써서 사이에 낀 안 잠긴 구역의 위치가 그대로 맞는다.
+      let locked = false;
+      const order = [...items].sort((a, b) => b.range.start - a.range.start);
+      for (const it of order) {
+        const cur = deps.getText();
+        const r = rejectItem(cur, items, it.id);
+        if (!r) continue;
+        if (deps.canSetText && !deps.canSetText(r.text)) {
+          locked = true;
+          continue;
+        }
+        if (r.text !== cur) deps.setText(r.text);
+        items = r.items;
+      }
+      if (locked) return REVIEW_MESSAGES.LOCKED;
       // 0131: 어긋난 항목이 남으면 '모두 되돌렸어요'라고 하지 않는다 (기존 STALE 문구 재사용).
       return items.length > 0 ? REVIEW_MESSAGES.STALE : REVIEW_MESSAGES.ALL_REJECTED;
     },
@@ -166,6 +177,8 @@ export function createReviewPanel(ctl: ReviewController, opts: { onStatus(msg: s
     allReject.disabled = rows.length === 0;
     summary.textContent = rows.length > 0 ? `변경 검토 · ${rows.length}건` : '변경 검토';
     if (rows.length === 0 && !statusLine.textContent) statusLine.textContent = REVIEW_MESSAGES.EMPTY;
+    // 0157 (OBS-1045-1): 행이 생기면 남아 있던 '검토할 변경이 없어요.'를 지운다.
+    else if (rows.length > 0 && statusLine.textContent === REVIEW_MESSAGES.EMPTY) statusLine.textContent = '';
   }
   refresh();
   return { el, refresh, tracking: () => track.checked };

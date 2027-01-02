@@ -674,6 +674,8 @@ html, body {
 /* 0149 (OBS-1056-1·2): 합치기 목록. rp-history-list 재사용(번호 1회 · 상단선 없음) + 헤더 안에서 위아래 여백 4px · 파일명과 버튼 사이 8px. Pro 패널 전용 · 게이트 신설 0 */
 .rp-merge-list { margin: 4px 0; }
 .rp-merge-list li span { margin-right: 2px; }
+/* 0157 (OBS-1045-2): 변경 검토 패널의 '붙여넣기를 검토 목록에 올리기' 체크와 '모두 반영' 버튼 사이 8px. 무료 · 게이트 없음 */
+.rp-review > label { margin-right: 8px; }
 /* 0117: 0116 빈 상태 안내 1줄(rp-zones-hint) 보조 톤. rp-zones-status 동형 · 무료 · 게이트 없음 */
 .rp-zones-hint { margin: 4px 0 8px; font-size: 12px; line-height: 1.5; color: var(--rp-muted); }
 .rp-zones-hint[hidden] { display: none; }
