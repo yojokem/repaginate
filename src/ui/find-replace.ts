@@ -363,7 +363,7 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
   const re = mkCheck('정규식');
   const cs = mkCheck('대소문자 구분');
   const ww = mkCheck('단어 단위'); // 0165
-  const sel = mkCheck('선택 영역만');
+  const sel = mkCheck('선택 범위만');
   const prevB = mkBtn('이전');
   const nextB = mkBtn('다음');
   const oneB = mkBtn('바꾸기');

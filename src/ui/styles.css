@@ -228,6 +228,10 @@ html, body {
   position: sticky;
   right: 0;
 }
+/* 0201 (1336 §2·1340 §3): 좁은 화면에서는 sticky ?가 구분선·표 삽입 위에 겹친다. 흐름에 두어 겹침 0. */
+@media (max-width: 640px) {
+  .rp-format-bar .rp-format-help { position: static; margin-left: 0; }
+}
 .rp-help {
   position: fixed;
   inset: 0;

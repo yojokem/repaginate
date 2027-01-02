@@ -74,7 +74,7 @@ export function createZoneBar(deps: ZoneBarDeps): ZoneBar {
   const up = button('위로', '이 구역을 앞 구역과 바꾸기');
   const down = button('아래로', '이 구역을 다음 구역과 바꾸기');
   const dup = button('복제', '이 구역 복제');
-  const merge = button('합치기', '다음 구역과 합치기');
+  const merge = button('병합', '다음 구역과 병합');
   const undo = button('구역 되돌리기', '구역 작업 되돌리기 (Ctrl/⌘+Alt+Z)');
   const redo = button('다시', '구역 작업 다시 실행 (Ctrl/⌘+Alt+Shift+Z)');
   el.append(docLabel, docSel, addBtn, name, zoneSel, up, down, dup, merge, undo, redo);

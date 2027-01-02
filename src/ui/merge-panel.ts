@@ -215,7 +215,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
 
   function refresh(): void {
     const items = ctl.items();
-    summary.textContent = items.length ? `여러 원고 합치기 · ${items.length}개` : '여러 원고 합치기';
+    summary.textContent = items.length ? `여러 원고 병합 · ${items.length}개` : '여러 원고 병합';
     list.replaceChildren(
       ...items.map((d, i) => {
         const li = document.createElement('li');
