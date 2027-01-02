@@ -21,6 +21,8 @@ export const MAX_MATCHES = 5000;
 export interface FindOptions {
   regex?: boolean;
   caseSensitive?: boolean;
+  /** 0165: 앞뒤가 글자·숫자·_ 가 아닌 곳만(한글 포함). */
+  wholeWord?: boolean;
   /** 이 구간 안에 완전히 든 곳만 찾는다. */
   scope?: { start: number; end: number } | null;
 }
@@ -48,7 +50,10 @@ export function findMatches(text: string, query: string, opts: FindOptions = {})
   }
   let re: RegExp;
   try {
-    re = new RegExp(opts.regex ? query : escapeRegex(query), opts.caseSensitive ? 'gmu' : 'gimu');
+    const body = opts.regex ? query : escapeRegex(query);
+    // 0165: 단어 단위는 앞뒤 둘러보기만 더한다(반복 추가 0).
+    const src = opts.wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${body})(?![\\p{L}\\p{N}_])` : body;
+    re = new RegExp(src, opts.caseSensitive ? 'gmu' : 'gimu');
   } catch {
     return { ok: false, error: FIND_MESSAGES.BAD_REGEX };
   }
@@ -108,6 +113,8 @@ export interface FindState {
   replacement: string;
   regex: boolean;
   caseSensitive: boolean;
+  /** 0165 */
+  wholeWord?: boolean;
   scope: { start: number; end: number } | null;
 }
 
@@ -152,7 +159,7 @@ export function createFindReplaceController(deps: FindReplaceDeps): FindReplaceC
       cur = -1;
       return;
     }
-    const r = findMatches(deps.getText(), st.query, { regex: st.regex, caseSensitive: st.caseSensitive, scope: st.scope });
+    const r = findMatches(deps.getText(), st.query, { regex: st.regex, caseSensitive: st.caseSensitive, wholeWord: !!st.wholeWord, scope: st.scope });
     if (!r.ok) {
       list = [];
       capped = false;
@@ -355,6 +362,7 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
   count.textContent = '0/0';
   const re = mkCheck('정규식');
   const cs = mkCheck('대소문자 구분');
+  const ww = mkCheck('단어 단위'); // 0165
   const sel = mkCheck('선택 영역만');
   const prevB = mkBtn('이전');
   const nextB = mkBtn('다음');
@@ -371,7 +379,7 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
   row2.append(r, oneB, allB, undoB);
   const row3 = document.createElement('div');
   row3.className = 'rp-find-row';
-  row3.append(re.wrap, cs.wrap, sel.wrap, closeB);
+  row3.append(re.wrap, cs.wrap, ww.wrap, sel.wrap, closeB);
   el.append(row1, row2, row3);
 
   const say = (msg: string): void => {
@@ -418,6 +426,7 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
         replacement: r.value,
         regex: re.box.checked,
         caseSensitive: cs.box.checked,
+        wholeWord: ww.box.checked,
         scope: sel.box.checked && s.end > s.start ? { start: s.start, end: s.end } : sel.box.checked ? ctl.state().scope : null,
       }),
     );
@@ -427,7 +436,7 @@ export function createFindPanel(ctl: FindReplaceController, hooks: FindPanelHook
   q.addEventListener('input', sync); // 0151 (BUG-1081-1): 0144에서 빠진 찾기칸 입력 배선 복원. 150 ms 디바운스 경유
   const refreshLater = debounce(() => guarded(() => ctl.refresh()), FIND_DEBOUNCE_MS);
   r.addEventListener('input', () => ctl.setState({ replacement: r.value }));
-  for (const c of [re.box, cs.box, sel.box]) c.addEventListener('change', syncNow);
+  for (const c of [re.box, cs.box, ww.box, sel.box]) c.addEventListener('change', syncNow);
   prevB.addEventListener('click', () => (syncLater.flush(), say(ctl.prev())));
   nextB.addEventListener('click', () => (syncLater.flush(), say(ctl.next())));
   oneB.addEventListener('click', () => (syncLater.flush(), say(ctl.replaceOne())));
