@@ -25,12 +25,13 @@ export interface Entitlement {
 export function resolveEntitlement(i: {
   betaOpen: boolean;
   licenseStatus: LicenseStatus;
-  previousPro: boolean;
+  previousSource: ProSource;
 }): { pro: boolean; source: ProSource } {
   if (i.betaOpen) return { pro: true, source: 'beta' };
   if (i.licenseStatus === 'granted') return { pro: true, source: 'license' };
   if (i.licenseStatus === 'revoked') return { pro: false, source: 'none' };
-  return i.previousPro ? { pro: true, source: 'license' } : { pro: false, source: 'none' };
+  // unknown은 직전에 라이선스로 열려 있던 계정만 유지한다. 베타로 열렸던 Pro는 베타가 닫히면 이어지지 않는다.
+  return i.previousSource === 'license' ? { pro: true, source: 'license' } : { pro: false, source: 'none' };
 }
 
 const b64url = (s: string): string =>
@@ -92,7 +93,7 @@ export async function verifyEntitlement(secret: string, token: string, now: numb
 export async function issueEntitlement(
   secret: string,
   uid: string,
-  input: { betaOpen: boolean; licenseStatus: LicenseStatus; previousPro: boolean },
+  input: { betaOpen: boolean; licenseStatus: LicenseStatus; previousSource: ProSource },
   now: number,
 ): Promise<{ token: string; entitlement: Entitlement }> {
   const r = resolveEntitlement(input);

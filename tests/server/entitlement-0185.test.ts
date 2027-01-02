@@ -14,15 +14,17 @@ const NOW = 1_800_000_000_000;
 
 describe('0185 Pro 서버 판정(초안)', () => {
   it('1. 판정: 베타면 Pro · granted만 Pro · revoked 해제 · unknown은 직전 유지', () => {
-    expect(resolveEntitlement({ betaOpen: true, licenseStatus: 'revoked', previousPro: false })).toEqual({ pro: true, source: 'beta' });
-    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'granted', previousPro: false })).toEqual({ pro: true, source: 'license' });
-    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'revoked', previousPro: true })).toEqual({ pro: false, source: 'none' });
-    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'unknown', previousPro: true })).toEqual({ pro: true, source: 'license' });
-    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'unknown', previousPro: false })).toEqual({ pro: false, source: 'none' });
+    expect(resolveEntitlement({ betaOpen: true, licenseStatus: 'revoked', previousSource: 'none' })).toEqual({ pro: true, source: 'beta' });
+    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'granted', previousSource: 'none' })).toEqual({ pro: true, source: 'license' });
+    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'revoked', previousSource: 'license' })).toEqual({ pro: false, source: 'none' });
+    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'unknown', previousSource: 'license' })).toEqual({ pro: true, source: 'license' });
+    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'unknown', previousSource: 'none' })).toEqual({ pro: false, source: 'none' });
+    // 베타 동안의 Pro는 베타가 닫힌 뒤 라이선스 확인 실패로 이어지지 않는다.
+    expect(resolveEntitlement({ betaOpen: false, licenseStatus: 'unknown', previousSource: 'beta' })).toEqual({ pro: false, source: 'none' });
   });
 
   it('2. 발급한 토큰은 검증 통과, 만료 전까지만', async () => {
-    const { token, entitlement } = await issueEntitlement(SECRET, 'user_1', { betaOpen: false, licenseStatus: 'granted', previousPro: false }, NOW);
+    const { token, entitlement } = await issueEntitlement(SECRET, 'user_1', { betaOpen: false, licenseStatus: 'granted', previousSource: 'none' }, NOW);
     expect(await verifyEntitlement(SECRET, token, NOW + 1)).toEqual(entitlement);
     expect(await verifyEntitlement(SECRET, token, NOW + ENTITLEMENT_TTL_MS)).toBeNull();
   });
