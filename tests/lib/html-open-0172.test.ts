@@ -50,6 +50,18 @@ describe('0172 .html 파일 열기', () => {
     expect(() => htmlFileToMarkdown('<p>' + 'a'.repeat(512_001) + '</p>')).toThrow(HTML_FILE_TOO_LARGE_MESSAGE);
   });
 
+  it('MED-1195-1: DOCTYPE·XML 선언은 본문으로 새지 않는다', async () => {
+    expect(htmlFileToMarkdown('<!doctype html>\n<html><body><h1>회의록</h1></body></html>')).toBe('# 회의록');
+    expect(htmlFileToMarkdown('<?xml version="1.0"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0//EN" "x.dtd"><p>본문</p>')).toBe('본문');
+    expect(htmlFileToMarkdown('<p><![if !supportLists]>가<![endif]>나</p>')).toBe('가나');
+    expect(htmlFileToMarkdown('<p>&lt;!doctype html&gt; 설명</p>')).toContain('<!doctype html> 설명');
+  });
+
+  it('MED-1195-1: 선언만 있는 빈 HTML은 안내(원문을 덮어쓸 결과를 돌려주지 않음)', () => {
+    const empty = '<!doctype html><html><head><script>x</script></head><body> </body></html>';
+    expect(() => htmlFileToMarkdown(empty)).toThrow(HTML_FILE_EMPTY_MESSAGE);
+  });
+
   it('.md 경로는 그대로', async () => {
     const out = await importLocalFile(fakeFile('a.md', '<b>x</b>'));
     expect(out.markdown).toBe('<b>x</b>');

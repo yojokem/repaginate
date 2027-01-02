@@ -84,7 +84,8 @@ function parseAttributes(attrText: string): Record<string, string> {
  * 브라우저와 Node 22 테스트 환경에서 100% 동일하게 동작한다.
  */
 function parseInertHtml(html: string): HtmlElementNode {
-  const cleaned = html.replace(/<!--[\s\S]*?-->/g, '');
+  // 주석 다음에 <!DOCTYPE>·<?xml?> 같은 선언도 지운다(브라우저처럼 본문이 아님, MED-1195-1).
+  const cleaned = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[!?][^<>]*>/g, '');
   const root: HtmlElementNode = { kind: 'element', tag: 'root', attrs: {}, children: [] };
   const stack: HtmlElementNode[] = [root];
   const tokenRe = /<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)([^<>]*?)(\/?)>|([^<]+)/g;
