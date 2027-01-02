@@ -112,7 +112,7 @@ export const HERO_PREVIEW_SRC = '/landing/hero-2col.png';
 export const HERO_PREVIEW_SRC_2X = '/landing/hero-2col@2x.png';
 
 export interface RouteDecision {
-  view: 'landing' | 'app';
+  view: 'landing' | 'app' | 'ops';
   /** checkout_id 즉시 제거 또는 루트 프리필 쿼리의 /app 호환 이전을 위한 URL 대체 경로 */
   replaceUrl: string | null;
 }
@@ -137,6 +137,11 @@ function buildCleanAppSearch(search: string): string {
 export function resolveInitialAppView(pathname: string, search: string): RouteDecision {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
   const prefill = resolvePrefillTarget(search);
+
+  // 1215 §4: 운영자 관리 페이지. 어디에도 링크하지 않으며 접근은 서버 운영자 키로 잠근다.
+  if (normalizedPath === '/ops') {
+    return { view: 'ops', replaceUrl: null };
+  }
 
   if (normalizedPath === '/app') {
     if (prefill.hasCheckoutId) {

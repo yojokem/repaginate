@@ -21,6 +21,14 @@ if (root) {
       history.replaceState(null, '', decision.replaceUrl);
     }
 
+    if (decision.view === 'ops') {
+      // 1215 §4: /ops는 지연 로드(랜딩·편집기 번들 불변)
+      const { mountOpsPage } = await import('./ops/index');
+      if (seq !== renderSeq) return;
+      unmountCurrent = mountOpsPage(root);
+      return;
+    }
+
     if (decision.view === 'app') {
       const cleanup = await mountRepaginateApp(root);
       if (seq === renderSeq) {
