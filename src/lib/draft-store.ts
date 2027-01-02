@@ -1,4 +1,5 @@
 import type { PresetId } from './rpage-io';
+import { BRAND_KIT_DB_NAME } from './brand-kit';
 
 const DB_NAME = 'repaginate_local';
 const STORE_NAME = 'drafts';
@@ -62,14 +63,22 @@ export async function loadDraft(): Promise<LocalDraft | null> {
   }
 }
 
-export async function wipeAllLocalData(): Promise<void> {
-  try { localStorage.clear(); } catch { /* ignore */ }
-  await new Promise<void>((resolve, reject) => {
-    const req = indexedDB.deleteDatabase(DB_NAME);
+/** 0182 (MED-1235-1): 이 기기에 저장하는 IndexedDB 전부. 초안·버전 기록(repaginate_local) + 브랜드 키트(repaginate_kits). */
+export const LOCAL_DB_NAMES: readonly string[] = [DB_NAME, BRAND_KIT_DB_NAME];
+
+function deleteDb(name: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name);
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error ?? new Error('DELETE_FAILED'));
     // 100-클로드B F11: 다른 탭·열린 연결이 남아 있으면 실제로 지워지기 전에 onblocked가 먼저 온다.
     // 삭제 완료로 오인하지 않도록 onblocked에서는 완료 처리하지 않고 DELETE_BLOCKED로 거절한다.
     req.onblocked = () => reject(new Error('DELETE_BLOCKED'));
   });
+}
+
+export async function wipeAllLocalData(): Promise<void> {
+  try { localStorage.clear(); } catch { /* ignore */ }
+  // 0182: 브랜드 키트 DB도 함께 지운다. 하나라도 실패·막힘이면 전체를 실패로 돌려 "모두 지웠습니다" 오인을 막는다.
+  await Promise.all(LOCAL_DB_NAMES.map(deleteDb));
 }

@@ -83,21 +83,22 @@ describe('draft-store (#298 + #296 2 MB 상한)', () => {
   });
 
   it('F11. wipeAllLocalData: deleteDatabase가 onblocked면 완료로 처리하지 않고 DELETE_BLOCKED로 거절한다', async () => {
-    const req: Record<string, unknown> = {};
-    vi.stubGlobal('indexedDB', { deleteDatabase: () => req });
+    // 0182: DB 2개(초안·브랜드 키트)를 지우므로 요청도 호출마다 따로 만든다.
+    const reqs: Record<string, unknown>[] = [];
+    vi.stubGlobal('indexedDB', { deleteDatabase: () => { const r: Record<string, unknown> = {}; reqs.push(r); return r; } });
     vi.stubGlobal('localStorage', { clear: () => {} });
     const p = wipeAllLocalData();
     const pAssert = expect(p).rejects.toThrow('DELETE_BLOCKED');
-    queueMicrotask(() => (req.onblocked as (() => void) | undefined)?.());
+    queueMicrotask(() => (reqs[0].onblocked as (() => void) | undefined)?.());
     await pAssert;
   });
 
   it('F11. wipeAllLocalData: onsuccess면 완료로 resolve한다', async () => {
-    const req: Record<string, unknown> = {};
-    vi.stubGlobal('indexedDB', { deleteDatabase: () => req });
+    const reqs: Record<string, unknown>[] = [];
+    vi.stubGlobal('indexedDB', { deleteDatabase: () => { const r: Record<string, unknown> = {}; reqs.push(r); return r; } });
     vi.stubGlobal('localStorage', { clear: () => {} });
     const p = wipeAllLocalData();
-    queueMicrotask(() => (req.onsuccess as (() => void) | undefined)?.());
+    queueMicrotask(() => reqs.forEach((r) => (r.onsuccess as (() => void) | undefined)?.()));
     await expect(p).resolves.toBeUndefined();
   });
 });

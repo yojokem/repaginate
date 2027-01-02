@@ -1161,6 +1161,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       updateByteCounter();
       await historyCtl.init().catch(() => undefined); // 0097: 지운 DB를 다시 읽어 목록도 비운다
       historyPanel.refresh();
+      brandKitPanel.sync(); // 0182 (MED-1235-1): 지운 브랜드 키트 목록도 비운다(패널이 펼쳐져 있을 때만 다시 읽음)
       statusEl.textContent = '이 기기의 임시 기록을 모두 지웠습니다.';
     } catch {
       // 137-클로드 LOW-2 · 138-클로드B · #337 문구: 삭제 성공 오인을 막기 위해 직전 본문 복원 + 에러 토스트

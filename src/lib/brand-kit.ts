@@ -110,7 +110,9 @@ export function memoryKitBackend(): KitBackend {
   };
 }
 
-const DB_NAME = 'repaginate_kits';
+/** 0182 (MED-1235-1): [이 기기 기록 모두 지우기]가 같은 이름으로 지운다(draft-store.ts). */
+export const BRAND_KIT_DB_NAME = 'repaginate_kits';
+const DB_NAME = BRAND_KIT_DB_NAME;
 const STORE_NAME = 'kits';
 const KITS_KEY = 'all';
 
