@@ -180,7 +180,8 @@ export function markdownToTypst(rawInput: string): string {
     }
     const task = line.match(/^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/);
     if (task) {
-      const box = task[2].toLowerCase() === 'x' ? '☑' : '☐';
+      // 0197: ☑·☐(U+2611·2610)는 PDF 글꼴에 없어 빈 네모로 찍혔다(라이브 확인). 글꼴에 있는 ■·□를 쓴다.
+      const box = task[2].toLowerCase() === 'x' ? '■' : '□';
       out.push(`${task[1]}- ${box} ${formatInline(task[3])}`); // 체크박스 (#270-4)
       continue;
     }

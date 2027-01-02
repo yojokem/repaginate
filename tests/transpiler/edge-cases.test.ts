@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../../src/core/transpile';
 
@@ -26,8 +27,8 @@ describe('Notion/ChatGPT paste -> Typst 8 edge cases (#270)', () => {
 
   it('4. maps Notion task checkboxes to Unicode glyphs', () => {
     const out = markdownToTypst('- [ ] 미완료\n- [x] 완료');
-    expect(out).toContain('- ☐ 미완료');
-    expect(out).toContain('- ☑ 완료');
+    expect(out).toContain('- □ 미완료');
+    expect(out).toContain('- ■ 완료');
   });
 
   it('5. converts horizontal rules to #line', () => {
@@ -162,7 +163,7 @@ describe('104-클로드B N5·N10: 평문 줄 머리 =/+ 이스케이프 · NUL �
   it('R5. CommonMark `+ ` 불릿을 `- ` 목록으로 변환한다 (중첩·체크박스 포함)', () => {
     expect(markdownToTypst('+ 첫째\n+ 둘째')).toBe('- 첫째\n- 둘째');
     expect(markdownToTypst('+ 상위\n  + 하위')).toBe('- 상위\n  - 하위');
-    expect(markdownToTypst('+ [x] 완료\n+ [ ] 미완료')).toBe('- ☑ 완료\n- ☐ 미완료');
+    expect(markdownToTypst('+ [x] 완료\n+ [ ] 미완료')).toBe('- ■ 완료\n- □ 미완료');
     expect(markdownToTypst('+10% 인상\n+ **굵게**')).toBe('\\+10% 인상\n- #strong[굵게]');
   });
 
@@ -170,5 +171,15 @@ describe('104-클로드B N5·N10: 평문 줄 머리 =/+ 이스케이프 · NUL �
     const out = markdownToTypst('\u0000TOK0\u0000**굵게**');
     expect(out).not.toContain('\u0000');
     expect(out).toBe('TOK0#strong[굵게]');
+  });
+});
+
+describe('0197 · 조판이 스스로 넣는 글자', () => {
+  it('체크박스 표시는 PDF 글꼴에 있는 글자다', () => {
+    const py = readFileSync('scripts/fonts/build-subset.py', 'utf8');
+    for (const [md, cp] of [['- [x] 가', 0x25a0], ['- [ ] 가', 0x25a1]] as const) {
+      expect(markdownToTypst(md).codePointAt(2)).toBe(cp);
+    }
+    expect(py).toContain('U+25A0-25A1');
   });
 });
