@@ -12,6 +12,7 @@ import {
   type MergeInput,
 } from '../lib/merge-docs';
 import type { HeaderFooterPrefs, LayoutPrefs, PresetId } from '../lib/rpage-io';
+import { createDisclosure } from './disclosure';
 
 export interface MergeDeps {
   getIsPro: () => boolean;
@@ -175,10 +176,9 @@ function btn(text: string, label?: string): HTMLButtonElement {
 
 export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => void) {
   const ctl = createMergeController(deps);
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-brand-kit rp-merge'; // CSS 0: 브랜드 키트 패널 스타일 재사용
   el.hidden = true;
-  const summary = document.createElement('summary');
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = '.md,.markdown,.txt';

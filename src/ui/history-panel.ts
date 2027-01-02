@@ -10,6 +10,7 @@ import {
   type Snapshot,
 } from '../lib/version-history';
 import type { PresetId } from '../lib/rpage-io';
+import { createDisclosure } from './disclosure';
 
 export const AUTO_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -134,9 +135,8 @@ export function createHistoryPanel(
   ctl: HistoryController,
   opts: { now(): number; confirmRemove?: () => boolean; onStatus(msg: string): void },
 ) {
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-history';
-  const summary = document.createElement('summary');
   summary.textContent = '버전 기록';
   const statusLine = document.createElement('p');
   statusLine.className = 'rp-history-status';

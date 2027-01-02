@@ -2,6 +2,7 @@
 // - 기존 HeaderFooterPrefs(0081, 60자 정화 · off / n / n/total)만 쓴다. .rpage 스키마 변경 0(hf 필드는 이미 있음).
 // - 무료 하단 Typeset 표기는 pageChrome이 그대로 붙인다(842 게이트 5는 Pro 몫, 여기서 건드리지 않음).
 import { MAX_HF_CHARS, sanitizeHfText, type HeaderFooterPrefs, type PageNumbering } from '../lib/rpage-io';
+import { createDisclosure } from './disclosure';
 
 const BASE = 'base';
 
@@ -56,9 +57,8 @@ function makeInput(label: string): HTMLInputElement {
 }
 
 export function createHfPanel(deps: HfPanelDeps): HfPanel {
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-hf';
-  const summary = document.createElement('summary');
   summary.textContent = '머리글 · 바닥글 · 쪽번호';
   const headerInput = makeInput('머리글');
   headerInput.placeholder = '머리글 (60자까지)';

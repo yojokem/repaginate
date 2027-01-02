@@ -9,6 +9,7 @@ import {
   type CursorPoint,
   type ReviewItem,
 } from '../lib/review-changes';
+import { createDisclosure } from './disclosure';
 
 export const REVIEW_MESSAGES = {
   ACCEPTED: '변경을 반영했어요.',
@@ -118,9 +119,8 @@ export function reviewRowText(item: ReviewItem): string {
  * '붙여넣기 검토' 체크가 켜져 있을 때 app.ts가 붙여넣기를 항목으로 올린다. 행마다 반영/되돌리기, 전체 반영/되돌리기.
  */
 export function createReviewPanel(ctl: ReviewController, opts: { onStatus(msg: string): void; onChange?(): void }) {
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-history rp-review';
-  const summary = document.createElement('summary');
   summary.textContent = '변경 검토';
   const trackLabel = document.createElement('label');
   const track = document.createElement('input');

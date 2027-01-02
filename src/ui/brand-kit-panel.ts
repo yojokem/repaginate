@@ -4,6 +4,7 @@
 // - 삭제는 사용자 조작 + 확인 1회(confirm 주입). .rpage 스키마 0 · 의존성 0 · 네트워크 0.
 import { applyKit, type BrandKit, type KitSaveResult } from '../lib/brand-kit';
 import type { HeaderFooterPrefs } from '../lib/rpage-io';
+import { createDisclosure } from './disclosure';
 
 export interface KitStoreLike {
   listKits(): Promise<BrandKit[]>;
@@ -115,10 +116,9 @@ export function keepSelectedKitId(prev: string, ids: readonly string[]): string 
 /** 툴바용 패널. 처음엔 hidden, app.ts가 gate.isPro일 때만 보인다. */
 export function createBrandKitPanel(deps: BrandKitDeps, onStatus: (msg: string) => void) {
   const ctl = createBrandKitController(deps);
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-brand-kit';
   el.hidden = true;
-  const summary = document.createElement('summary');
   summary.textContent = '브랜드 키트';
   const select = document.createElement('select');
   select.setAttribute('aria-label', '브랜드 키트 선택');

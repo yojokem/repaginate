@@ -2,6 +2,7 @@
 // - 기존 LayoutPrefs(298 #4 P5, 12/15/20mm · 9.5/10/10.5pt)만 쓴다. .rpage 스키마 변경 0(layout 필드는 이미 있음).
 // - '기본'은 프리셋 기준선 그대로(layout 없음). 한쪽만 고르면 다른 쪽은 가운데 값(15mm · 10pt)으로 맞춘다.
 import { VALID_FONT_PT, VALID_MARGIN_MM, type FontPt, type LayoutPrefs, type MarginMm } from '../lib/rpage-io';
+import { createDisclosure } from './disclosure';
 
 export const LAYOUT_DEFAULT_MARGIN: MarginMm = 15;
 export const LAYOUT_DEFAULT_FONT: FontPt = 10;
@@ -55,9 +56,8 @@ function makeSelect(label: string, values: readonly number[], unit: string, id: 
 }
 
 export function createLayoutPanel(deps: LayoutPanelDeps): LayoutPanel {
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-layout';
-  const summary = document.createElement('summary');
   summary.textContent = '여백 · 글자';
   const marginSel = makeSelect('여백', VALID_MARGIN_MM, 'mm', 'rp-layout-margin');
   const fontSel = makeSelect('글자 크기', VALID_FONT_PT, 'pt', 'rp-layout-font');

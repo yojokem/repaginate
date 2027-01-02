@@ -7,6 +7,8 @@
 //   그림은 빈 칸으로 찍힘). 원클릭으로 괄호를 떼고 글자(그림은 설명)만 남긴다. 인라인 코드 안은 건너뛴다.
 // - 모든 정규식은 중첩 수량자 없이 한 줄·한 글자 단위로만 돈다(ReDoS 없음). 잠긴 구역에 걸린 고침은 건너뛰고 세어 알린다.
 
+import { createDisclosure } from './disclosure';
+
 export interface PreflightEdit {
   start: number;
   end: number;
@@ -285,9 +287,8 @@ export interface PreflightPanel {
 }
 
 export function createPreflightPanel(deps: PreflightPanelDeps): PreflightPanel {
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-preflight';
-  const summary = document.createElement('summary');
   summary.textContent = '원고 점검';
   const status = document.createElement('p');
   status.className = 'rp-preflight-status';

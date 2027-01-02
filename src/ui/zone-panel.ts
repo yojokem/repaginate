@@ -19,6 +19,7 @@ import {
 } from '../lib/zones';
 import { duplicateZoneText, moveZoneText, type ZoneTextResult } from '../lib/zone-text';
 import type { TextRange } from '../lib/change-tracking';
+import { createDisclosure } from './disclosure';
 
 export const ZONE_MESSAGES = {
   ADDED: '선택한 부분을 구역으로 묶었어요.',
@@ -244,9 +245,8 @@ export function createZonePanel(
   ctl: ZoneController,
   opts: { getSelection(): TextRange; textLength(): number; onStatus(msg: string): void; onChange?(): void; onGo?(z: ZoneDef): void },
 ) {
-  const el = document.createElement('details');
+  const { el, summary } = createDisclosure(document);
   el.className = 'rp-zones';
-  const summary = document.createElement('summary');
   summary.textContent = '자유 구역';
   const addBtn = document.createElement('button');
   addBtn.type = 'button';
@@ -281,7 +281,7 @@ export function createZonePanel(
   addBtn.addEventListener('click', () => say(ctl.add(opts.getSelection(), opts.textLength())));
   // 0124: 풀기 확인을 기다리는 채로 패널을 접으면 확인을 거둔다(다시 펼쳐 한 번 눌러 바로 풀리지 않게). 펼칠 때는 그대로.
   el.addEventListener('toggle', () => {
-    if (el.open || pendingRemove === null) return;
+    if ((el as HTMLDetailsElement).open || pendingRemove === null) return;
     say(ZONE_REMOVE_CANCELLED);
   });
   // 0118: 한 번 더 눌러 풀기를 기다리는 중에 Esc를 누르면 확인을 거둔다. 기다리는 중이 아니면 키를 건드리지 않는다.
