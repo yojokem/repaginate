@@ -28,19 +28,33 @@ function restoreTokens(s: string, tokens: string[]): string {
   return out.replace(TOKEN_GLOBAL_RE, ''); // 미복원 잔여 자리표시자는 NUL 누출 방지를 위해 제거
 }
 
-function formatInline(raw: string): string {
+// LOW-978-1·978-2: 각주 `^[...]`는 코드 분할보다 먼저 뽑는다. 안쪽에는 인라인 코드(`...`, 안의 `]` 포함)와
+// 한 겹의 짝 맞는 대괄호(링크 라벨·안쪽 `^[..]`)를 허용한다. 앞쪽 대안이 코드 스팬이라 코드 안의 `^[`는 각주를 열지 않는다.
+// 대안 4개(백틱·백슬래시·여는 대괄호·그 밖)는 첫 글자가 서로 달라 역추적이 겹치지 않는다.
+const ESC_LB = '(?<=(?:^|[^\\\\])(?:\\\\\\\\)*)';
+const CODE_OR_FOOTNOTE_RE = new RegExp(
+  `(${ESC_LB}\`[^\`]+\`)|${ESC_LB}\\^\\[((?:\`[^\`]*\`|\\\\.|\\[(?:\\\\.|[^\\]\\\\])*\\]|[^\\[\\]\\\\\`])+)\\]`,
+  'g',
+);
+const NOTE_TOKEN_RE = /\u0000FN(\d+)\u0000/g;
+
+function formatInline(raw: string, inNote = false): string {
+  // 0114 878: 무료 각주 `^[각주 내용]` → #footnote[...]. 이스케이프된 `\^`는 열지 않고, 안쪽은 본문과 같은 인라인 규칙으로 바꾼다.
+  // LOW-978-2: 각주 안의 각주는 중첩하지 않고 글자 그대로(`^\[..\]`) 남긴다(Typst 중첩 각주 실측 전).
+  const notes: string[] = [];
+  const pre = raw.replace(CODE_OR_FOOTNOTE_RE, (m: string, code: string | undefined, note: string | undefined) => {
+    if (code !== undefined || note === undefined) return m; // 인라인 코드는 원문 그대로 아래 분할로 넘긴다
+    notes.push(inNote ? `^${escapeTypstText('[')}${formatInline(note, true)}${escapeTypstText(']')}` : `#footnote[${formatInline(note, true)}]`);
+    return `\u0000FN${notes.length - 1}\u0000`;
+  });
   // 1) 인라인 코드(`...`)를 먼저 분리해 내부 문자 무이스케이프 보존 (#270-3)
   // 371-클로드B §3: 백슬래시 홀수 개 뒤 백틱(이스케이프된 백틱)은 코드 스팬을 열지 않는다.
-  const parts = raw.split(/((?<=(?:^|[^\\])(?:\\\\)*)`[^`]+`)/g);
-  return parts
+  const parts = pre.split(/((?<=(?:^|[^\\])(?:\\\\)*)`[^`]+`)/g);
+  const body = parts
     .map((seg, i) => {
       if (i % 2 === 1) return seg; // 인라인 코드 원문 유지
-      // 0114 878: 무료 각주 `^[각주 내용]` → #footnote[...]. 이스케이프된 `\^`는 열지 않고, 안쪽은 본문과 같은 인라인 규칙으로 바꾼다.
       const tokens: string[] = [];
-      let out = seg.replace(/(?<=(?:^|[^\\])(?:\\\\)*)\^\[((?:\\.|[^\]\\])+)\]/g, (_, note: string) => {
-        tokens.push(`#footnote[${formatInline(note)}]`);
-        return `\u0000TOK${tokens.length - 1}\u0000`;
-      });
+      let out = seg;
       // 2) 링크 [label](url) 스킴 화이트리스트 검증 (#270-6)
       // 371-클로드B §3: 이스케이프된 `\[`는 링크를 열지 않고, 라벨 안 `\]`는 라벨을 닫지 않는다.
       out = out.replace(/(?<=(?:^|[^\\])(?:\\\\)*)\[((?:\\.|[^\]\\])+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
@@ -74,6 +88,7 @@ function formatInline(raw: string): string {
       return restoreTokens(out, tokens); // N1: 다단 복원(단일 패스로는 중첩 토큰이 남는다)
     })
     .join('');
+  return body.replace(NOTE_TOKEN_RE, (_, idx: string) => notes[Number(idx)] ?? ''); // 미복원 자리표시자는 NUL 누출 방지로 제거
 }
 
 function emitTable(lines: string[]): string {
