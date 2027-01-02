@@ -31,6 +31,10 @@ export const ZONE_MESSAGES = {
   AI_BLOCKED: 'AI 편집이 허용된 구역이 아니라 고칠 수 없어요.',
   CONFIRM_REMOVE_LOCKED: '잠긴 구역이에요. 구역 풀기를 한 번 더 누르면 구역 표시를 풀어요. 본문은 그대로예요.',
   EMPTY_HINT: "본문에서 묶을 부분을 선택한 뒤 '선택한 부분을 구역으로' 버튼을 누르세요.",
+  UNDO_NONE: '되돌릴 구역 작업이 없어요.',
+  REDO_NONE: '다시 실행할 구역 작업이 없어요.',
+  UNDONE: '구역 작업을 되돌렸어요.',
+  REDONE: '구역 작업을 다시 실행했어요.',
 } as const;
 
 export interface ZoneController {
@@ -47,49 +51,94 @@ export interface ZoneController {
   /** 편집 후 오프셋 재계산 */
   applyEdit(edit: TextRange, insertedLength: number): void;
   rows(): ZoneDef[];
+  /** W3: 구역 구조 작업(add/remove/toggleLock/toggleAiEdit) 되돌리기/다시 실행. 본문 편집(applyEdit)은 별도. */
+  undo(): string;
+  redo(): string;
+  canUndo(): boolean;
+  canRedo(): boolean;
 }
+
+/** W3: 구역 구조 작업 되돌리기 한도. 무한 누적 방지(메모리). */
+export const ZONE_UNDO_LIMIT = 50;
 
 export function createZoneController(initial?: DocZones, newId: () => string = defaultId): ZoneController {
   let state = initial;
+  // W3: 구역 구조 작업(add/remove/toggleLock/toggleAiEdit) 전용 undo/redo 스택. 본문 rebase(applyEdit)는 포함하지 않는다
+  // (본문 되돌리기는 textarea 자체 undo가 담당 · 여기서는 구역 구조만).
+  let undoStack: (DocZones | undefined)[] = [];
+  let redoStack: (DocZones | undefined)[] = [];
   const fail = (r: string): string =>
     r === 'overlap' ? ZONE_MESSAGES.OVERLAP : r === 'limit' ? ZONE_MESSAGES.LIMIT : r === 'missing' ? ZONE_MESSAGES.MISSING : ZONE_MESSAGES.INVALID;
+  /** 구조 변경 1건 커밋: 변경 전 state를 undo 스택에 쌓고 redo 스택을 비운다(새 분기). */
+  const commit = (prev: DocZones | undefined, next: DocZones | undefined): void => {
+    undoStack.push(prev);
+    if (undoStack.length > ZONE_UNDO_LIMIT) undoStack.shift();
+    redoStack = [];
+    state = next;
+  };
   return {
     doc: () => state,
     add(sel, textLength, kind = 'block', label) {
       if (sel.end <= sel.start) return ZONE_MESSAGES.NO_SELECTION;
+      const prev = state;
       const r = addZone(state, { id: newId(), kind, range: sel, label }, textLength);
       if (!r.ok) return fail(r.reason);
-      state = r.doc;
+      commit(prev, r.doc);
       return ZONE_MESSAGES.ADDED;
     },
     remove(id) {
+      const prev = state;
       const r = removeZone(state, id);
       if (!r.ok) return fail(r.reason);
-      state = r.doc;
+      commit(prev, r.doc);
       return ZONE_MESSAGES.REMOVED;
     },
     toggleLock(id) {
       const z = state?.zones.find((x) => x.id === id);
       if (!z) return ZONE_MESSAGES.MISSING;
+      const prev = state;
       const r = setZoneLocked(state, id, !z.locked);
       if (!r.ok) return fail(r.reason);
-      state = r.doc;
+      commit(prev, r.doc);
       return z.locked ? ZONE_MESSAGES.UNLOCKED : ZONE_MESSAGES.LOCKED;
     },
     toggleAiEdit(id) {
       const z = state?.zones.find((x) => x.id === id);
       if (!z) return ZONE_MESSAGES.MISSING;
+      const prev = state;
       const r = setZoneAiEdit(state, id, !z.aiEdit);
       if (!r.ok) return fail(r.reason);
-      state = r.doc;
+      commit(prev, r.doc);
       return z.aiEdit ? ZONE_MESSAGES.AI_OFF : ZONE_MESSAGES.AI_ON;
     },
     guard: (edit) => (isEditBlocked(state, edit) ? ZONE_MESSAGES.BLOCKED : null),
     aiGuard: (edit) => (isAiEditAllowed(state, edit) ? null : ZONE_MESSAGES.AI_BLOCKED),
     applyEdit(edit, insertedLength) {
+      // W3: 본문 편집에 따른 오프셋 재계산은 구조 작업이 아니므로 undo/redo 스택에 쌓지 않는다.
+      // 쌓인 스택의 과거 스냅샷도 같은 규칙으로 재계산해 두어야 되돌린 뒤 다시 본문을 고쳐도 좌표가 어긋나지 않는다.
+      undoStack = undoStack.map((d) => rebaseZones(d, edit, insertedLength));
+      redoStack = redoStack.map((d) => rebaseZones(d, edit, insertedLength));
       state = rebaseZones(state, edit, insertedLength);
     },
     rows: () => state?.zones ?? [],
+    undo() {
+      if (undoStack.length === 0) return ZONE_MESSAGES.UNDO_NONE;
+      const prev = undoStack.pop();
+      redoStack.push(state);
+      if (redoStack.length > ZONE_UNDO_LIMIT) redoStack.shift();
+      state = prev;
+      return ZONE_MESSAGES.UNDONE;
+    },
+    redo() {
+      if (redoStack.length === 0) return ZONE_MESSAGES.REDO_NONE;
+      const next = redoStack.pop();
+      undoStack.push(state);
+      if (undoStack.length > ZONE_UNDO_LIMIT) undoStack.shift();
+      state = next;
+      return ZONE_MESSAGES.REDONE;
+    },
+    canUndo: () => undoStack.length > 0,
+    canRedo: () => redoStack.length > 0,
   };
 }
 
