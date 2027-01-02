@@ -3,6 +3,8 @@
 //   PDF·메신저에서 붙여넣어 문장 중간에 끊긴 한글 줄, 본문 없는 제목. 앞의 다섯 가지는 한 번에 고칠 수 있다.
 // - 0155 (1043 P1 프리플라이트 확장): 닫히지 않은 코드 블록(뒤 본문 전체가 코드로 찍힘, 원클릭으로 끝에 닫는 줄 추가),
 //   제목 단계 건너뜀(# 다음 바로 ###, 목차·번호가 어긋남, 보기만).
+// - 0162 (1043 P1 프리플라이트 확장): 주소가 빈 링크·그림 '[글](  )'·'![설명]()'(PDF에서 눌러도 아무 데도 안 가고
+//   그림은 빈 칸으로 찍힘). 원클릭으로 괄호를 떼고 글자(그림은 설명)만 남긴다. 인라인 코드 안은 건너뛴다.
 // - 모든 정규식은 중첩 수량자 없이 한 줄·한 글자 단위로만 돈다(ReDoS 없음). 잠긴 구역에 걸린 고침은 건너뛰고 세어 알린다.
 
 export interface PreflightEdit {
@@ -19,7 +21,8 @@ export type PreflightId =
   | 'hard-wrap'
   | 'empty-section'
   | 'open-fence'
-  | 'heading-skip';
+  | 'heading-skip'
+  | 'empty-link';
 
 export interface PreflightIssue {
   id: PreflightId;
@@ -40,6 +43,7 @@ export const PREFLIGHT_LABELS: Record<PreflightId, string> = {
   'empty-section': '본문 없이 바로 다음 제목이 오는 제목',
   'open-fence': '닫히지 않은 코드 블록(뒤 본문이 모두 코드로 찍혀요)',
   'heading-skip': '단계를 건너뛴 제목(예: # 다음 바로 ###)',
+  'empty-link': '주소가 비어 눌러도 아무 데도 안 가는 링크·그림',
 };
 
 export const PREFLIGHT_MESSAGES = {
@@ -55,6 +59,7 @@ const HANGUL_END = /[\uAC00-\uD7A3]$/;
 const HANGUL_START = /^[\uAC00-\uD7A3]/;
 const BLOCK_START = /^(?:#|>|[-*+] |\d+[.)] |\||```|~~~|\s)/;
 const HEADING = /^(#{1,6}) /;
+const EMPTY_LINK = /(!?)\[([^[\]\n]*)\]\([ \t]*\)/g;
 
 interface Line {
   start: number;
@@ -83,6 +88,7 @@ export function runPreflight(text: string): PreflightIssue[] {
     'empty-section': [],
     'open-fence': [],
     'heading-skip': [],
+    'empty-link': [],
   };
   let fence = false;
   let fenceMarker = '```';
@@ -148,6 +154,15 @@ export function runPreflight(text: string): PreflightIssue[] {
       found['trailing-space'].push({ start: start + k, end: start + t.length, insert: '' });
     }
 
+    // 0162: 주소가 빈 링크·그림 -> 글자(그림은 설명)만 남긴다. 앞쪽 백틱이 홀수면 인라인 코드 안이라 건너뛴다.
+    EMPTY_LINK.lastIndex = 0;
+    for (let m = EMPTY_LINK.exec(t); m; m = EMPTY_LINK.exec(t)) {
+      let ticks = 0;
+      for (let j = 0; j < m.index; j++) if (t[j] === '`') ticks++;
+      if (ticks % 2 === 1) continue;
+      found['empty-link'].push({ start: start + m.index, end: start + m.index + m[0].length, insert: m[2] });
+    }
+
     // '#제목' -> '# 제목'
     const hs = /^(#{1,6})([^#\s])/.exec(t);
     if (hs) found['heading-space'].push({ start: start + hs[1].length, end: start + hs[1].length, insert: ' ' });
@@ -200,6 +215,7 @@ export function runPreflight(text: string): PreflightIssue[] {
     'odd-space',
     'heading-space',
     'hard-wrap',
+    'empty-link',
     'empty-section',
     'heading-skip',
   ];
