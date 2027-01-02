@@ -34,6 +34,8 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     cta: '무료로 바로 조판하기',
     ctaNote: '가입 없이, 붙여넣으면 쪽 나눔부터 바로 볼 수 있어요.',
     trustLine: '원문은 브라우저 안에서만 처리하고 서버로 보내지 않습니다.',
+    heroPreviewAlt: 'Repaginate로 조판한 A4 2단 치트시트 한 쪽',
+    heroPreviewCaption: '붙여 넣은 원고를 Repaginate가 2단 A4로 짠 실제 결과물',
     howTitle: '작동 방식',
     howBody:
       '글을 붙여 넣으면 제목과 목록 구조를 읽어 형식에 맞게 나누고, 미리보기에서 확인한 뒤 PDF로 저장합니다.',
@@ -104,6 +106,10 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     ]),
   }),
 });
+
+/** 0171(가칭): 랜딩 히어로 실물 미리보기(엔진 산출 PDF를 1x·2x PNG로, 같은 출처 · CSP img-src 'self') */
+export const HERO_PREVIEW_SRC = '/landing/hero-2col.png';
+export const HERO_PREVIEW_SRC_2X = '/landing/hero-2col@2x.png';
 
 export interface RouteDecision {
   view: 'landing' | 'app';
@@ -260,7 +266,8 @@ export function mountRepaginateLanding(
   nav.append(logoLink, navLinks);
 
   // 2) 히어로 (#hero — 한 줄 가치 제안 · 설명 한 문단 · 무료 조판 CTA · 신뢰 한 줄)
-  // 182 §5 준수: 가짜 HTML UI 목업 금지(실물 전/후 캡처 확정 전에는 그리지 않고 실제 샘플 프리필로 직결)
+  // 182 §5 준수: 가짜 HTML UI 목업 금지. 0171(가칭) 1173 §2-3: 실제 조판 엔진 산출물(실물 A4 2단)만 오른쪽에 둔다.
+  // public/landing/hero-2col(@2x).png = scripts/landing/render-hero.ts(markdownToTypst + 2col 프리앰블 + typst.ts) 출력 그대로.
   const main = document.createElement('main');
 
   const hero = document.createElement('section');
@@ -293,6 +300,22 @@ export function mountRepaginateLanding(
   trust.textContent = copy.trustLine;
 
   hero.append(h1, lead, ctaRow, ctaNote, trust);
+
+  // 0171(가칭) 1169: 2열 히어로 오른쪽 실물 미리보기(링크·버튼 0, 주 CTA는 왼쪽 하나뿐)
+  const preview = document.createElement('figure');
+  preview.className = 'rp-landing-preview';
+  preview.dataset.testid = 'landing-hero-preview';
+  const previewImg = document.createElement('img');
+  previewImg.src = HERO_PREVIEW_SRC;
+  previewImg.srcset = `${HERO_PREVIEW_SRC} 1x, ${HERO_PREVIEW_SRC_2X} 2x`;
+  previewImg.alt = copy.heroPreviewAlt;
+  previewImg.width = 360;
+  previewImg.height = 510;
+  previewImg.decoding = 'async';
+  const previewCap = document.createElement('figcaption');
+  previewCap.textContent = copy.heroPreviewCaption;
+  preview.append(previewImg, previewCap);
+  hero.appendChild(preview);
 
   // 3) 작동 방식 (#how — 3열 기능 카드 대신 한 문단 문장 · 182 §4 · 235 C-1-4)
   const how = document.createElement('section');

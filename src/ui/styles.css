@@ -315,7 +315,7 @@ html, body {
 
 /* ==================== / 에디토리얼 랜딩 페이지 (182 · 230 · 235 C-1 · 237 C-2) ==================== */
 .rp-landing {
-  max-width: 760px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 32px 24px 72px;
   background: var(--paper);
@@ -364,8 +364,35 @@ html, body {
 }
 
 .rp-landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  column-gap: 56px;
+  align-content: start;
   padding: 56px 0 48px;
   border-bottom: 1px solid var(--rule);
+}
+.rp-landing-hero > :not(.rp-landing-preview) { grid-column: 1; }
+/* 0171(가칭) 실물 A4 미리보기: 종이 한 장(1px --rule 테두리, 그림자 0 · 182 §5 금지 7) */
+.rp-landing-preview {
+  grid-column: 2;
+  grid-row: 1 / span 5;
+  align-self: start;
+  margin: 0;
+}
+.rp-landing-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 360 / 510;
+  background: #FFFFFF;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+}
+.rp-landing-preview figcaption {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 .rp-landing-hero h1 {
   margin: 0 0 20px;
@@ -410,6 +437,8 @@ html, body {
 }
 
 .rp-landing-section {
+  max-width: 760px;
+  margin: 0 auto;
   padding: 40px 0;
   border-bottom: 1px solid var(--rule);
 }
@@ -503,6 +532,8 @@ html, body {
 }
 
 .rp-landing-footer {
+  max-width: 760px;
+  margin: 0 auto;
   padding-top: 32px;
   font-size: 14px;
   color: var(--muted);
@@ -527,6 +558,8 @@ html, body {
 }
 
 @media (max-width: 1023px) {
+  .rp-landing-hero { grid-template-columns: minmax(0, 1fr); }
+  .rp-landing-preview { grid-column: 1; grid-row: auto; width: 100%; max-width: 360px; margin: 32px 0 0; }
   .rp-workspace { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .rp-editor { border-right: 0; border-bottom: 1px solid var(--rp-border); }
   .rp-editor-col { border-right: 0; border-bottom: 1px solid var(--rp-border); }
