@@ -101,6 +101,7 @@ function fromText(node: unknown): Inline[] {
     for (const m of Array.isArray(t.marks) ? t.marks : []) {
       if (!isObj(m) || !MARKS.includes(m.type as InlineMark)) continue;
       if (m.type === 'link') {
+        if (href) continue; // 첫 번째 안전한 링크만 쓴다
         const h = attr(m, 'href');
         href = typeof h === 'string' ? safeHref(h) : null;
         if (!href) continue;
@@ -123,6 +124,9 @@ const TYPES: Record<string, BlockType> = {
 
 /** 결과는 저장 전에 parseDocumentIR(0190)도 통과시켜야 한다. */
 export function pmToBlocks(doc: unknown): Block[] {
+  const valid = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+  // 새 id가 뒤 블록의 원래 id를 빼앗지 않게 먼저 모두 예약한다
+  const reserved = new Set<string>(kids(doc).map((k) => attr(k, 'id')).filter(valid));
   const used = new Set<string>();
   const out: Block[] = [];
   let n = 0;
@@ -131,9 +135,9 @@ export function pmToBlocks(doc: unknown): Block[] {
     const type = TYPES[node.type]!;
     let bid = attr(node, 'id');
     // 편집기에서 블록을 나누거나 복사하면 id가 겹치거나 비므로 새로 붙인다
-    if (typeof bid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(bid) || used.has(bid)) {
+    if (!valid(bid) || used.has(bid)) {
       do bid = `pm${++n}`;
-      while (used.has(bid as string));
+      while (used.has(bid as string) || reserved.has(bid as string));
     }
     used.add(bid as string);
     const b: Block = { id: bid as string, type };

@@ -59,4 +59,18 @@ describe('1336 IR <-> ProseMirror JSON', () => {
     expect(new Set(ids).size).toBe(3);
     expect(ids[0]).toBe('a');
   });
+
+  it('LOW-1348-1 · 안전한 첫 링크만 남고, 위험한 링크가 뒤에 와도 href가 유지된다', () => {
+    const link = (href: string) => ({ type: 'link', attrs: { href } });
+    const [b] = pmToBlocks({
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { id: 'a' }, content: [{ type: 'text', text: '가', marks: [link('https://a.example'), link('javascript:x'), link('https://b.example')] }] }],
+    });
+    expect(b!.inlines).toEqual([{ text: '가', marks: ['link'], href: 'https://a.example' }]);
+  });
+
+  it('LOW-1348-2 · 새 id가 뒤 블록의 id를 빼앗지 않는다', () => {
+    const ids = pmToBlocks({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph', attrs: { id: 'pm1' } }] }).map((b) => b.id);
+    expect(ids).toEqual(['pm2', 'pm1']);
+  });
 });
