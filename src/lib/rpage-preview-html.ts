@@ -47,7 +47,7 @@ function block(b: Block, notes: string[]): string {
     case 'list': {
       const items = b.items ?? [];
       const tag = b.ordered ? 'ol' : 'ul';
-      const li = items.map((it) => `<li${it.depth ? ` style="margin-left:${Math.min(5, it.depth) * 1.4}em"` : ''}>${it.checked === undefined ? '' : it.checked ? '☑ ' : '☐ '}${inlines(it.inlines, notes)}</li>`);
+      const li = items.map((it) => `<li${it.depth ? ` style="margin-left:${Math.min(5, it.depth) * 1.4}em"` : ''}>${it.checked === undefined ? '' : it.checked ? '■ ' : '□ '}${inlines(it.inlines, notes)}</li>`);
       return `<${tag}${items.some((it) => it.checked !== undefined) ? ' class="t"' : ''}>${li.join('')}</${tag}>`;
     }
     case 'table':
