@@ -46,6 +46,7 @@ import { createHistoryController, createHistoryPanel } from './history-panel';
 import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-panel';
 import { createZoneBar } from './zone-bar';
 import { exportRpageV2 } from '../lib/rpage-v2';
+import { missingGlyphNotice } from '../lib/font-coverage';
 import { parseColumns, parseZones, type DocZones, type ZoneColumns } from '../lib/zones';
 import { buildDocumentTypst } from '../core/zone-typst';
 import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
@@ -899,7 +900,15 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       saveHint.textContent = SAVE_READY_NOTE;
       saveHint.hidden = false;
       exportPdfBtn.removeAttribute('aria-describedby');
+      // 0195: 조판은 됐지만 글꼴에 없는 글자가 네모로 찍힌 PDF를 모르고 저장하지 않게 한다.
+      const missing = missingGlyphNotice(textarea.value);
+      if (missing) {
+        saveHint.textContent = missing;
+        exportPdfBtn.setAttribute('aria-describedby', saveHint.id);
+      }
+      saveHint.classList.toggle('rp-save-warn', missing !== null);
     } else {
+      saveHint.classList.remove('rp-save-warn');
       saveHint.textContent = SAVE_HINT[why];
       saveHint.hidden = false;
       exportPdfBtn.setAttribute('aria-describedby', saveHint.id);
