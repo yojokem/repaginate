@@ -18,6 +18,8 @@ export const HISTORY_MESSAGES = {
   SAME: '바뀐 내용이 없어 기록하지 않았어요.',
   RESTORED: '선택한 기록으로 되돌렸어요. 직전 상태도 기록에 남겼어요.',
   REMOVED: '기록을 지웠어요.',
+  RENAMED: '기록 이름을 바꿨어요.',
+  UNNAMED: '기록 이름을 지웠어요.',
   NOT_FOUND: '이 기록을 찾을 수 없어요.',
   EMPTY: '아직 기록이 없어요.',
 } as const;
@@ -45,6 +47,8 @@ export interface HistoryController {
   autoSnapshot(): Promise<boolean>;
   restore(id: string): Promise<string>;
   remove(id: string): Promise<string>;
+  /** 0166: 기록 1건에 이름을 붙이거나(앞뒤 공백 제거 · 80자) 빈 값이면 이름을 지운다. 내용·시각은 그대로. */
+  rename(id: string, label: string): Promise<string>;
   rows(): HistoryRow[];
   status(): string;
 }
@@ -92,6 +96,16 @@ export function createHistoryController(deps: HistoryDeps): HistoryController {
       if (!list.some((s) => s.id === id)) return HISTORY_MESSAGES.NOT_FOUND;
       await commit(removeSnapshot(list, id));
       return HISTORY_MESSAGES.REMOVED;
+    },
+    async rename(id, label) {
+      const i = list.findIndex((s) => s.id === id);
+      if (i < 0) return HISTORY_MESSAGES.NOT_FOUND;
+      const name = label.trim().slice(0, 80);
+      const next: Snapshot = { ...list[i] };
+      delete next.label;
+      if (name) next.label = name;
+      await commit(list.map((s, k) => (k === i ? next : s)));
+      return name ? HISTORY_MESSAGES.RENAMED : HISTORY_MESSAGES.UNNAMED;
     },
     rows() {
       const curText = deps.getCurrent().markdown;
@@ -168,7 +182,34 @@ export function createHistoryPanel(
           if (opts.confirmRemove && !opts.confirmRemove()) return;
           void run(() => ctl.remove(row.id));
         });
-        li.append(text, back, del);
+        // 0166: '이름' 버튼 → 행 글자 자리에 입력칸. Enter 저장 · Esc 취소 · 빈 값이면 이름 지움.
+        const nameBtn = document.createElement('button');
+        nameBtn.type = 'button';
+        nameBtn.textContent = '이름';
+        nameBtn.setAttribute('aria-label', `${line} 이름 붙이기`);
+        nameBtn.addEventListener('click', () => {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'rp-history-name';
+          input.value = row.label ?? '';
+          input.maxLength = 80;
+          input.setAttribute('aria-label', '기록 이름 (비우면 이름 지움)');
+          let done = false;
+          const finish = (save: boolean) => {
+            if (done) return;
+            done = true;
+            if (save) void run(() => ctl.rename(row.id, input.value));
+            else refresh();
+          };
+          input.addEventListener('keydown', (e: KeyboardEvent) => {
+            if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+          });
+          input.addEventListener('blur', () => finish(true));
+          li.replaceChildren(input, back, del, nameBtn);
+          input.focus();
+        });
+        li.append(text, back, del, nameBtn);
         return li;
       }),
     );

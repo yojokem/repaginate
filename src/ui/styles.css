@@ -629,6 +629,8 @@ html, body {
 .rp-history-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 40vh; overflow-y: auto; }
 .rp-history-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--rp-border); }
 .rp-history-list li span { flex: 1 1 160px; min-width: 0; }
+/* 0166: 기록 이름 입력칸. 행 글자 자리(flex 160px)를 그대로 쓰고 터치 40px · 무료 · 게이트 없음 */
+.rp-history-name { box-sizing: border-box; flex: 1 1 160px; min-width: 0; min-height: 40px; padding: 0 8px; font: inherit; }
 
 /* 0112: 머리글·바닥글·쪽번호 패널(878 무료 컨트롤). rp-zones 동형: 40px 터치 타깃 · keep-all 줄바꿈 · 행 flex-wrap. 무료 · 게이트 없음 */
 .rp-hf { border-top: 1px solid var(--rp-border); padding: 0 8px; font-size: 13px; color: var(--rp-text); word-break: keep-all; overflow-wrap: anywhere; flex-shrink: 0; }
