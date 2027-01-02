@@ -85,7 +85,8 @@ describe('0081 app.ts 배선 (불러온 layout·hf를 조판·저장에 싣기)'
   const app = readFileSync('src/ui/app.ts', 'utf8');
   it('조판·저장 2곳·불러오기 반영', () => {
     expect(app).toMatch(/buildDocumentTypst\(\{[^}]*isPro: gate\.isPro,[^}]*layout: fileLayout,[^}]*hf: fileHf,/); // 1251: 조판 생성기로 옮김
-    expect(app.split('exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf, { zones: zoneCtl.doc(), columns: fileColumns })').length - 1).toBe(2);
+    expect(app).toMatch(/exportRpageV2\(\{[^}]*layout: fileLayout,[^}]*hf: fileHf,/); // 0193: 저장 1곳(v2)
+    expect(app.match(/saveRpageFile\(\)/g)).toHaveLength(2); // 저장 버튼 · 복구 버튼
     expect(app).toContain('fileLayout = imported.layout;');
     expect(app).toContain('fileHf = imported.hf;');
   });

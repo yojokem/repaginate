@@ -4,7 +4,6 @@ import { FORMAT_META, FORMAT_ORDER, SHORTCUT_ROWS, formatEdit, formatFromKey, ty
 import { MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
 import {
-  exportRpage,
   importLocalFile,
   saveFailMessage,
   type HeaderFooterPrefs,
@@ -46,6 +45,7 @@ import { applyEditTo, isShownWithin } from './dom-edit';
 import { createHistoryController, createHistoryPanel } from './history-panel';
 import { createZoneController, createZonePanel, ZONE_MESSAGES } from './zone-panel';
 import { createZoneBar } from './zone-bar';
+import { exportRpageV2 } from '../lib/rpage-v2';
 import { parseColumns, parseZones, type DocZones, type ZoneColumns } from '../lib/zones';
 import { buildDocumentTypst } from '../core/zone-typst';
 import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
@@ -114,6 +114,12 @@ function asErrorCode(err: unknown): ErrorCode {
   }
   return 'SYNTAX_PARSE_ERROR';
 }
+
+const RPAGE_V2_NOTICE = {
+  CHANGED: '저장된 뒤에 내용이 바뀐 파일이에요. 읽기 전용으로 열었어요.',
+  EDIT: '편집하기',
+  UNREAD: '이 파일의 첨부나 버전 기록은 아직 열 수 없어요. 다시 저장하면 빠지니 원본을 보관해 주세요.',
+} as const;
 
 export async function mountRepaginateApp(root: HTMLElement): Promise<() => void> {
   const env = detectMobileEnv();
@@ -244,6 +250,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   // 0081: 불러온 .rpage의 layout·hf를 조판·저장에 그대로 싣는다(UI 노출 0). hf는 무료·Pro 모두 반영(842 §3), 무료는 하단 표기 유지.
   let fileLayout: LayoutPrefs | undefined;
   let fileHf: HeaderFooterPrefs | undefined;
+  let fileCreatedAt: string | undefined; // 0193: 처음 만든 시각(다시 저장해도 유지)
   let fileColumns: ZoneColumns | undefined; // 1251 배선 B: 문서 단 수(1~4). 없으면 프리셋 기본
   const sampleGroup = document.createElement('div');
   for (const s of SAMPLE_DOCS) {
@@ -275,16 +282,32 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   saveRpageBtn.type = 'button';
   saveRpageBtn.textContent = '.rpage 저장';
   saveRpageBtn.addEventListener('click', () => {
+    void saveRpageFile().then((ok) => {
+      if (ok) trackEvent('rpage_save', { preset, src: sourceChannel });
+    });
+  });
+  /** 0193 (축1): .rpage는 v2(ZIP)로 저장한다. 지금 글과 맞는 PDF가 있으면 함께 담는다. */
+  const saveRpageFile = async (): Promise<boolean> => {
     try {
-      exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf, { zones: zoneCtl.doc(), columns: fileColumns });
+      await exportRpageV2({
+        preset,
+        markdown: textarea.value,
+        layout: fileLayout,
+        meta: fileMeta,
+        hf: fileHf,
+        zones: zoneCtl.doc(),
+        columns: fileColumns,
+        createdAt: fileCreatedAt,
+        pdf: latestPdf && !saveQueue.isStale ? latestPdf : undefined,
+      });
+      return true;
     } catch (err) {
-      // 0031: 2 MB 초과 직렬화는 내려받기 전에 막고 안내만 띄운다(원문 불변).
+      // 0031: 2 MB 초과는 내려받기 전에 막고 안내만 띄운다(원문 불변).
       // 0032 LOW-510-1: 저장 실패에는 64 KB 절단 버튼을 붙이지 않는다(원문 보존 맥락).
       showNotice(saveFailMessage(err));
-      return;
+      return false;
     }
-    trackEvent('rpage_save', { preset, src: sourceChannel });
-  });
+  };
 
   const exportPdfBtn = document.createElement('button');
   exportPdfBtn.type = 'button';
@@ -518,6 +541,25 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
     },
   });
   let zoneText = textarea.value;
+  // 0193 (1266 Z-8): 저장된 뒤 바뀐 .rpage는 편집 열 전체를 잠그고 연다. 알림과 달리 사라지지 않는 줄에 푸는 버튼을 둔다.
+  const readOnlyBar = document.createElement('div');
+  readOnlyBar.className = 'rp-offline-notice rp-readonly-bar';
+  readOnlyBar.setAttribute('role', 'status');
+  readOnlyBar.hidden = true;
+  const readOnlyText = document.createElement('span');
+  readOnlyText.textContent = RPAGE_V2_NOTICE.CHANGED;
+  const readOnlyBtn = document.createElement('button');
+  readOnlyBtn.type = 'button';
+  readOnlyBtn.textContent = RPAGE_V2_NOTICE.EDIT;
+  readOnlyBar.append(readOnlyText, readOnlyBtn);
+  const setReadOnly = (on: boolean): void => {
+    editorCol.inert = on;
+    readOnlyBar.hidden = !on;
+  };
+  readOnlyBtn.addEventListener('click', () => {
+    setReadOnly(false);
+    textarea.focus();
+  });
   // 1251 배선 C: 접힌 패널 밖에 늘 보이는 구역 막대(문서 단 수 + 커서가 놓인 구역의 설정).
   const zoneBar = createZoneBar({
     ctl: zoneCtl,
@@ -598,6 +640,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   };
   /** 본문 통째 교체(파일 열기·샘플·기록 복원·삭제) 뒤: 새 문서의 구역(없으면 비움)으로 바꾸고 되돌리기 기록도 비운다. */
   const resetZones = (next?: DocZones): void => {
+    setReadOnly(false); // 0193: 읽기 전용은 그 파일에만 적용된다
+    fileCreatedAt = undefined;
     zoneCtl.load(next);
     zoneText = textarea.value;
     zonePanel.refresh();
@@ -788,6 +832,8 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   root.appendChild(shell);
   theme.set(theme.mode(), false); // 0043: 방금 만든 브랜드 source에 현재 모드 반영
 
+  main.before(readOnlyBar); // 0193: 머리 막대와 편집 영역 사이
+
   /** 0032 LOW-510-1: 복구 버튼 없는 안내 토스트(저장 실패 등). */
   function showNotice(message: string): void {
     toast.replaceChildren();
@@ -815,11 +861,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
         workerClient.reset();
         triggerCompile();
       } else if (spec.recovery === 'EXPORT_RPAGE') {
-        try {
-          exportRpage(preset, textarea.value, fileLayout, fileMeta, fileHf, { zones: zoneCtl.doc(), columns: fileColumns });
-        } catch (err) {
-          showNotice(saveFailMessage(err)); // 0032 LOW-510-1
-        }
+        void saveRpageFile();
       }
     });
     toast.append(msg, act);
@@ -1167,8 +1209,11 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       syncPresetButtons();
       textarea.value = imported.markdown;
       resetZones(imported.zones); // 0105 · 1251 배선 A
+      fileCreatedAt = imported.createdAt;
       triggerCompile();
       hfPanel.refresh(); // 0112
+      if (imported.integrity === 'mismatch') setReadOnly(true);
+      else if (imported.hasUnread) showNotice(RPAGE_V2_NOTICE.UNREAD);
       if (/\.(md|txt|html?)$/i.test(file.name)) {
         const quiet = importReport.show(imported.markdown); // 0141: .md·.txt도 같은 요약 · 0172 .html
         if (quiet) statusEl.textContent = `${file.name} 파일을 불러왔습니다. ${quiet}`;

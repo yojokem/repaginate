@@ -11,14 +11,14 @@ export function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export function buildZip(entries: ReadonlyArray<readonly [name: string, text: string]>): Uint8Array {
+export function buildZip(entries: ReadonlyArray<readonly [name: string, data: string | Uint8Array]>): Uint8Array {
   const enc = new TextEncoder();
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
-  for (const [name, text] of entries) {
+  for (const [name, content] of entries) {
     const nameBytes = enc.encode(name);
-    const data = enc.encode(text);
+    const data = typeof content === 'string' ? enc.encode(content) : content;
     const crc = crc32(data);
     const local = new Uint8Array(30 + nameBytes.length + data.length);
     const lv = new DataView(local.buffer);

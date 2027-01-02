@@ -36,6 +36,11 @@ export class SaveQueue {
     return dropped;
   }
 
+  /** 0193: 들고 있는 PDF가 지금 글과 맞지 않으면 true */
+  get isStale(): boolean {
+    return this.stale;
+  }
+
   get isPending(): boolean {
     return this.pending;
   }

@@ -118,6 +118,7 @@ export const MAX_FILE_BYTES = MAX_BYTES;
 
 export const INVALID_RPAGE_MESSAGE = '손상되었거나 지원하지 않는 .rpage 형식입니다.';
 export const FILE_TOO_LARGE_MESSAGE = '파일 크기는 2MB 이하만 지원합니다.';
+export const FILE_TOO_LARGE_V2_MESSAGE = '.rpage 파일이 너무 커서 열 수 없어요. 지금 원문은 그대로 있어요.';
 /** 0032 LOW-510-1: 저장 실패 전용 문구(복구 버튼 없음). 원문은 그대로라는 점을 함께 알린다. */
 export const SAVE_TOO_LARGE_MESSAGE = '.rpage는 2MB까지 저장할 수 있어요. 원문을 줄여 다시 저장해 주세요. 지금 원문은 그대로 있어요.';
 export const SAVE_FAILED_MESSAGE = '.rpage를 저장하지 못했어요. 지금 원문은 그대로 있어요.';
@@ -250,9 +251,32 @@ export function exportRpage(
   setTimeout(() => URL.revokeObjectURL(url), 60_000); // Safari 즉시 해제 시 0바이트 다운로드 방지 (#244)
 }
 
-export async function importLocalFile(
-  file: File,
-): Promise<{ preset?: PresetId; markdown: string; layout?: LayoutPrefs; meta?: RpageMeta; hf?: HeaderFooterPrefs } & RpageExtra> {
+export interface ImportedFile extends RpageExtra {
+  preset?: PresetId;
+  markdown: string;
+  layout?: LayoutPrefs;
+  meta?: RpageMeta;
+  hf?: HeaderFooterPrefs;
+  /** 0193: .rpage v2에서만 */
+  createdAt?: string;
+  integrity?: 'ok' | 'mismatch';
+  hasUnread?: boolean;
+}
+
+export async function importLocalFile(file: File): Promise<ImportedFile> {
+  if (file.name.toLowerCase().endsWith('.rpage')) {
+    // 0193 (축1): 첫 4바이트로 v2(ZIP)와 v1(JSON)을 가른다. v1 경로는 아래 그대로.
+    const v2 = await import('./rpage-v2');
+    if (v2.isRpageZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) {
+      if (file.size > v2.RPAGE_V2_LIMITS.archiveBytes) throw new Error(FILE_TOO_LARGE_V2_MESSAGE);
+      try {
+        return await v2.parseRpageV2(new Uint8Array(await file.arrayBuffer()));
+      } catch (err) {
+        // ZIP 보호 장치의 내부 오류 코드를 화면에 그대로 내보내지 않는다.
+        throw new Error(err instanceof Error && err.message === 'INPUT_TOO_LARGE' ? FILE_TOO_LARGE_V2_MESSAGE : INVALID_RPAGE_MESSAGE);
+      }
+    }
+  }
   if (file.size > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
   const text = await file.text();
   if (file.name.toLowerCase().endsWith('.rpage')) {

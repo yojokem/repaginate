@@ -22,11 +22,15 @@ export interface ZipCentralEntry {
   compressedSize: number;
   uncompressedSize: number;
   localHeaderOffset: number;
+  /** 0193: 상위 16비트는 유닉스 파일 종류(심링크 판별용) */
+  externalAttributes: number;
 }
 
 export interface GuardedZipArchive {
   listEntries(): readonly ZipCentralEntry[];
   hasEntry(name: string): boolean;
+  /** 0193: 로컬 헤더의 이름이 중앙 디렉터리와 바이트까지 같은지 */
+  localNameMatches(name: string): boolean;
   /** S-2 스트리밍 누적 감시 + S-4 허용 파트 검증 후 UTF-8 텍스트를 추출한다. */
   extractTextPart(name: string, maxPartBytes?: number): Promise<string>;
 }
@@ -221,6 +225,7 @@ export function inspectAndOpenZip(
     const nameLen = view.getUint16(ptr + 28, true);
     const extraLen = view.getUint16(ptr + 30, true);
     const commentLen = view.getUint16(ptr + 32, true);
+    const externalAttributes = view.getUint32(ptr + 38, true);
     const localHeaderOffset = view.getUint32(ptr + 42, true);
 
     const nameEnd = ptr + 46 + nameLen;
@@ -278,6 +283,7 @@ export function inspectAndOpenZip(
       compressedSize,
       uncompressedSize,
       localHeaderOffset,
+      externalAttributes,
     };
     entries.push(entry);
     entryByExactName.set(safeName, entry);
@@ -295,6 +301,17 @@ export function inspectAndOpenZip(
   return {
     listEntries: () => entries,
     hasEntry: (name: string) => entryByExactName.has(name),
+    localNameMatches(name: string): boolean {
+      const lfh = entryByExactName.get(name)?.localHeaderOffset;
+      if (lfh === undefined || lfh + 30 > bytes.byteLength || view.getUint32(lfh, true) !== ZIP_LOCAL_MAGIC) return false;
+      const end = lfh + 30 + view.getUint16(lfh + 26, true);
+      if (end > bytes.byteLength) return false;
+      try {
+        return STRICT_UTF8.decode(bytes.subarray(lfh + 30, end)).normalize('NFC') === name;
+      } catch {
+        return false;
+      }
+    },
     async extractTextPart(name: string, maxPartBytes = limits.maxXmlPartBytes): Promise<string> {
       if (FORBIDDEN_EMBEDDED_PART_RE.test(name)) {
         throw new DocImportSecurityError('SYNTAX_PARSE_ERROR', 'S-4');

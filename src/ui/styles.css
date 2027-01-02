@@ -704,6 +704,8 @@ html, body {
   .rp-brand-kit[open] .rp-brand-kit-body { position: fixed; left: 8px; right: 8px; top: 56px; z-index: 5; display: flex; flex-direction: column; align-items: stretch; padding: 8px; background: var(--rp-surface); border: 1px solid var(--rp-border); border-radius: 6px; max-height: calc(100dvh - 72px); overflow-y: auto; }
 }
 
+/* 0193: 읽기 전용 안내 줄 */
+.rp-readonly-bar button { min-height: 40px; margin-left: 12px; padding: 0 12px; border: 1px solid var(--rp-control-border); border-radius: 6px; background: var(--rp-surface); color: var(--rp-text); font: inherit; cursor: pointer; }
 /* 1251 배선 C: 구역 막대. 서식 막대와 같은 한 줄 가로 스크롤 · 640px 이하 터치 40px · 새 색 0 · 무료 */
 .rp-zone-bar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; padding: 4px 8px; border-bottom: 1px solid var(--rp-border); background: var(--rp-surface); color: var(--rp-text); font-size: 13px; scrollbar-width: thin; }
 .rp-zone-bar > * { flex: 0 0 auto; white-space: nowrap; }
