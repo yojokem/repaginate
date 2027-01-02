@@ -3,7 +3,7 @@
 // - 글의 정본은 content.md, 구역·잠금의 정본은 document.ir.json(범위는 content.md 기준), 조판 설정은 styles.json.
 // - 읽기는 1266-클로드B Z-1~Z-9를 따른다: 정해진 다섯 항목만 읽고, preview.*·assets·history는 열지도 실행하지도 않는다.
 // - 의존성·네트워크·저장소 0.
-import { buildZip } from './doc-export/zip';
+import { buildZip, type ZipEntry } from './doc-export/zip';
 import { inspectAndOpenZip } from './doc-import/zip-guard';
 import { buildDocumentIR } from '../ir/build';
 import type { DocumentMeta } from '../ir/types';
@@ -11,9 +11,9 @@ import { renderPreviewHtml } from './rpage-preview-html';
 import { VALID_PRESETS, MAX_BYTES, FILE_TOO_LARGE_MESSAGE, INVALID_RPAGE_MESSAGE, parseHf, parseLayout, parseMeta, utf8Bytes, type HeaderFooterPrefs, type LayoutPrefs, type PresetId, type RpageExtra, type RpageMeta } from './rpage-io';
 import { parseColumns, parseZones } from './zones';
 
-/** ARCHITECTURE-v2 §2 표기 그대로. 'repagine' 철자는 확인 요청 중이라 읽을 때는 두 철자를 모두 받는다. */
-export const RPAGE_MIME = 'application/vnd.repagine.rpage+zip';
-const MIME_ACCEPT: readonly string[] = [RPAGE_MIME, 'application/vnd.repaginate.rpage+zip'];
+/** 표준값은 ARCHITECTURE-v2 v2.2 §2(1283 확정). 0193 시험 파일에 쓰인 옛 철자 'repagine'도 읽는다. */
+export const RPAGE_MIME = 'application/vnd.repaginate.rpage+zip';
+const MIME_ACCEPT: readonly string[] = [RPAGE_MIME, 'application/vnd.repagine.rpage+zip'];
 export const RPAGE_FORMAT_VERSION = 2;
 
 /** 1266 Z-2 상한. 글은 v1과 같은 2 MB. */
@@ -81,6 +81,23 @@ function docTitle(text: string): string {
 const PRESET_MARGIN: Record<PresetId, number> = { '2col': 12, outline: 16, report: 20, academic: 25, book: 16, handout: 15 };
 const iso = (v: unknown): string | undefined => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : undefined);
 
+/**
+ * 0194 (LOW-1282-3): 글 항목을 deflate로 줄인다. 아래면 무압축으로 둔다(undefined).
+ * - 브라우저에 CompressionStream(deflate-raw)이 없을 때, 줄어들지 않을 때
+ * - 압축비가 읽기 상한(100)에 가까울 때: 같은 줄이 반복되는 글을 그대로 압축하면 우리 읽기가 압축 폭탄으로 거부한다.
+ */
+async function deflate(data: Uint8Array): Promise<Uint8Array | undefined> {
+  if (typeof CompressionStream !== 'function') return undefined;
+  let packed: Uint8Array;
+  try {
+    const stream = new Blob([data as unknown as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    packed = new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    return undefined;
+  }
+  return packed.length < data.length && data.length / packed.length <= RPAGE_V2_LIMITS.ratio / 2 ? packed : undefined;
+}
+
 export async function buildRpageV2(input: RpageV2Input, now: Date = new Date()): Promise<Uint8Array> {
   const { preset, markdown } = input;
   if (utf8Bytes(markdown) > MAX_BYTES) throw new Error(FILE_TOO_LARGE_MESSAGE);
@@ -108,8 +125,17 @@ export async function buildRpageV2(input: RpageV2Input, now: Date = new Date()):
     // IR이 아직 구분하지 않는 구역 종류(block·box)와 설정 여부를 잃지 않게 함께 둔다.
     ...(zones ? { zones: zones.zones.map((z) => ({ id: z.id, kind: z.kind, ...(z.style ? { style: z.style } : {}) })) } : {}),
   };
+  // 0194: 짧은 문단이 아주 많은 글은 IR이 원문의 17배까지 커져 읽기 상한(irBytes)에 걸린다(저장은 되는데 다시 못 여는 파일).
+  // 글의 정본은 content.md이므로, 그때는 구역 틀만 두고 블록을 비운다. 구역·잠금·설정은 그대로 남는다.
+  let irText = JSON.stringify(ir);
+  const irSlim = utf8Bytes(irText) > RPAGE_V2_LIMITS.irBytes;
+  if (irSlim) irText = JSON.stringify({ ...ir, zones: ir.zones.map((z) => ({ ...z, blocks: [] })) });
+  let preview = renderPreviewHtml(ir, { title, language, columns: columns ?? (preset === '2col' ? 2 : 1) });
+  if (utf8Bytes(preview) > RPAGE_V2_LIMITS.entryBytes) {
+    preview = renderPreviewHtml({ ...ir, zones: [] }, { title, language, columns: 1 }).replace('</body>', '<p>content.md</p></body>');
+  }
   const files: Record<(typeof HASHED)[number], string> = {
-    'document.ir.json': JSON.stringify(ir),
+    'document.ir.json': irText,
     'content.md': markdown,
     'styles.json': JSON.stringify(styles, null, 2),
   };
@@ -126,17 +152,23 @@ export async function buildRpageV2(input: RpageV2Input, now: Date = new Date()):
     defaultLocale: language,
     entryPoints: { html: 'preview.html', markdown: 'content.md', ir: 'document.ir.json', styles: 'styles.json', ...(input.pdf ? { pdf: 'preview.pdf' } : {}) },
     pageSetup,
+    ...(irSlim ? { irBlocks: 'omitted' } : {}),
     ...(meta ? { meta } : {}),
     integrity: { algorithm: 'sha256', files: sha256 },
   };
-  const entries: Array<readonly [string, string | Uint8Array]> = [
-    ['mimetype', RPAGE_MIME],
+  const texts: Array<readonly [string, string]> = [
     ['manifest.json', JSON.stringify(manifest, null, 2)],
     ['document.ir.json', files['document.ir.json']],
     ['content.md', files['content.md']],
     ['styles.json', files['styles.json']],
-    ['preview.html', renderPreviewHtml(ir, { title, language, columns: columns ?? (preset === '2col' ? 2 : 1) })],
+    ['preview.html', preview],
   ];
+  const enc = new TextEncoder();
+  const entries: ZipEntry[] = [['mimetype', RPAGE_MIME]]; // EPUB OCF: 첫 항목·무압축 고정
+  for (const [name, body] of texts) {
+    const data = enc.encode(body);
+    entries.push([name, data, await deflate(data)]);
+  }
   if (input.pdf && input.pdf.byteLength <= RPAGE_V2_LIMITS.entryBytes) entries.push(['preview.pdf', input.pdf]);
   return buildZip(entries);
 }

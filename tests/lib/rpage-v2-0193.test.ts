@@ -158,6 +158,7 @@ describe('0193 .rpage v2 악성 파일 (1266 Z-1~Z-8)', () => {
     await rejects(p.slice(1));
     await rejects([p[1], p[0], ...p.slice(2)]);
     await rejects(edit(p, 'mimetype', () => 'application/zip'));
+    await rejects(p.map((f) => (f.name === 'mimetype' ? { ...f, method: 8 } : f))); // LOW-1282-1: 압축된 mimetype
     for (const n of NAMES.slice(1, 5)) await rejects(p.filter((f) => f.name !== n));
     await rejects(edit(p, 'manifest.json', (s) => s.replace('"formatVersion": 2', '"formatVersion": 1')));
     await rejects(edit(p, 'manifest.json', (s) => s.replace('"format": "rpage"', '"format": "zip"')));
