@@ -10,9 +10,14 @@ import { VALID_MARGIN_MM, VALID_FONT_PT, type MarginMm, type FontPt } from './rp
 export type ZoneKind = 'block' | 'callout' | 'aside' | 'box';
 export const VALID_ZONE_KINDS: readonly ZoneKind[] = ['block', 'callout', 'aside', 'box'];
 
+export type ZoneColumns = 1 | 2;
+export const VALID_ZONE_COLUMNS: readonly ZoneColumns[] = [1, 2];
+
 export interface ZoneStyle {
   marginMm?: MarginMm;
   fontPt?: FontPt;
+  /** W2: 구역별 포맷 옵션(2단/1단). 기본(미설정)은 문서 전역 설정을 따른다. */
+  columns?: ZoneColumns;
 }
 
 export interface ZoneDef {
@@ -51,6 +56,7 @@ function parseStyle(v: unknown): ZoneStyle | undefined {
   const out: ZoneStyle = {};
   if (typeof o.marginMm === 'number' && (VALID_MARGIN_MM as readonly number[]).includes(o.marginMm)) out.marginMm = o.marginMm as MarginMm;
   if (typeof o.fontPt === 'number' && (VALID_FONT_PT as readonly number[]).includes(o.fontPt)) out.fontPt = o.fontPt as FontPt;
+  if (typeof o.columns === 'number' && (VALID_ZONE_COLUMNS as readonly number[]).includes(o.columns)) out.columns = o.columns as ZoneColumns;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -193,6 +199,77 @@ export function setZoneLocked(doc: DocZones | undefined, id: string, locked: boo
     if (x.id !== id) return x;
     const { locked: _drop, ...rest } = x;
     return locked ? { ...rest, locked: true } : rest;
+  });
+  return { ok: true, doc: { version: 1, zones: next } };
+}
+
+/** W2: 구역별 포맷 옵션(여백·글자 크기·단수) 덮어쓰기. 빈 style({})은 오버라이드 해제(전역 설정 따름). */
+export function setZoneStyle(doc: DocZones | undefined, id: string, style: unknown): ZoneOpResult {
+  const zones = doc?.zones ?? [];
+  if (!zones.some((x) => x.id === id)) return { ok: false, reason: 'missing' };
+  const cleaned = parseStyle(style);
+  const next = zones.map((x) => {
+    if (x.id !== id) return x;
+    const { style: _drop, ...rest } = x;
+    return cleaned ? { ...rest, style: cleaned } : rest;
+  });
+  return { ok: true, doc: { version: 1, zones: next } };
+}
+
+/** W2: 구역 복제(순수). id 쪽 설정(kind·label·style·locked·aiEdit)을 그대로 새 범위(newRange)에 복제한다. */
+export function duplicateZone(doc: DocZones | undefined, id: string, newId: string, newRange: TextRange, textLength: number): ZoneOpResult {
+  const zones = doc?.zones ?? [];
+  const src = zones.find((x) => x.id === id);
+  if (!src) return { ok: false, reason: 'missing' };
+  const def: Record<string, unknown> = { id: newId, kind: src.kind, range: newRange };
+  if (src.label) def.label = src.label;
+  if (src.style) def.style = src.style;
+  if (src.locked) def.locked = src.locked;
+  if (src.aiEdit) def.aiEdit = src.aiEdit;
+  return addZone(doc, def, textLength);
+}
+
+/**
+ * W2: 구역 병합(순수). 두 구역을 하나로 합쳐 두 구역의 범위를 모두 포함하는 최소 구간으로 만든다.
+ * - 합친 구간이 제3의 구역과 겹치면 거부(overlap). 합친 뒤 id는 idA를 쓴다(idB는 사라짐).
+ * - locked는 둘 중 하나라도 걸려 있으면 유지(보수적), aiEdit는 둘 다 허용했을 때만 유지(보수적).
+ * - kind·label·style은 idA 쪽을 우선하고, 없으면 idB 쪽을 쓴다.
+ */
+export function mergeZones(doc: DocZones | undefined, idA: string, idB: string): ZoneOpResult {
+  if (idA === idB) return { ok: false, reason: 'invalid' };
+  const zones = doc?.zones ?? [];
+  const a = zones.find((x) => x.id === idA);
+  const b = zones.find((x) => x.id === idB);
+  if (!a || !b) return { ok: false, reason: 'missing' };
+  const range: TextRange = { start: Math.min(a.range.start, b.range.start), end: Math.max(a.range.end, b.range.end) };
+  const others = zones.filter((x) => x.id !== idA && x.id !== idB);
+  if (others.some((x) => overlaps(x.range, range))) return { ok: false, reason: 'overlap' };
+  const merged: ZoneDef = { id: idA, kind: a.kind, range };
+  const label = a.label ?? b.label;
+  if (label) merged.label = label;
+  const style = a.style ?? b.style;
+  if (style) merged.style = style;
+  if (a.locked || b.locked) merged.locked = true;
+  if (a.aiEdit && b.aiEdit) merged.aiEdit = true;
+  const next = [...others, merged].sort((x, y) => x.range.start - y.range.start);
+  return { ok: true, doc: { version: 1, zones: next } };
+}
+
+/**
+ * W2: 구역 재정렬(순수). 두 구역의 범위(위치)는 그대로 두고 설정(kind·label·style·locked·aiEdit)만 맞바꾼다.
+ * 구역은 항상 본문 위치순으로 저장되므로(addZone·parseZones), "재정렬"은 배열 순서가 아니라 어느 구역이
+ * 어느 설정을 가질지를 바꾸는 것으로 구현한다.
+ */
+export function reorderZones(doc: DocZones | undefined, idA: string, idB: string): ZoneOpResult {
+  if (idA === idB) return { ok: false, reason: 'invalid' };
+  const zones = doc?.zones ?? [];
+  const a = zones.find((x) => x.id === idA);
+  const b = zones.find((x) => x.id === idB);
+  if (!a || !b) return { ok: false, reason: 'missing' };
+  const next = zones.map((x) => {
+    if (x.id === idA) return { ...b, id: idA, range: a.range };
+    if (x.id === idB) return { ...a, id: idB, range: b.range };
+    return x;
   });
   return { ok: true, doc: { version: 1, zones: next } };
 }
