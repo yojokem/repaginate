@@ -40,22 +40,22 @@ export const LANDING_COPY_V1_1 = Object.freeze({
     howTitle: '작동 방식',
     howBody:
       '글을 붙여 넣으면 제목과 목록 구조를 읽어 형식에 맞게 나누고, 미리보기에서 확인한 뒤 PDF로 저장합니다.',
-    examplesTitle: '샘플로 바로 보기',
+    examplesTitle: '예문으로 바로 보기',
     examples: Object.freeze([
       Object.freeze({
-        label: '치트시트 샘플 열기',
+        label: '한 장 요약 예문 열기',
         desc: '2단 요약 형식',
         preset: '2col',
         sample: 'cheatsheet',
       }),
       Object.freeze({
-        label: '회의록 샘플 열기',
+        label: '회의록 예문 열기',
         desc: '2단 요약 형식',
         preset: '2col',
         sample: 'minutes',
       }),
       Object.freeze({
-        label: '리포트 샘플 열기',
+        label: '보고서 예문 열기',
         desc: 'A4 보고서 형식',
         preset: 'report',
         sample: 'report',
@@ -334,7 +334,7 @@ export function mountRepaginateLanding(
   howP.textContent = copy.howBody;
   how.append(howH2, howP);
 
-  // 4) 실제 사용 사례 3종 샘플 프리필 (#examples — 치트시트 · 회의록 · 리포트)
+  // 4) 실제 사용 사례 3종 예문 프리필 (#examples · 한 장 요약 · 회의록 · 보고서)
   const examples = document.createElement('section');
   examples.id = 'examples';
   examples.className = 'rp-landing-section';
