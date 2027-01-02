@@ -48,6 +48,8 @@ import { diffTextEdit, diffTextEditAt } from './text-edit-diff';
 import { createFindPanel, createFindReplaceController } from './find-replace'; // 0142
 import type { ProbeWorker } from './regex-guard'; // 0144
 import { createReviewController, createReviewPanel } from './review-panel';
+import { createExportSelect } from './export-select';
+import { pdfToMarkdown } from '../lib/doc-import/pdf-text';
 import { idbHistoryStorage } from '../lib/version-history-idb';
 import { importOfficeFile, isOfficeImportName, isRejectedOfficeName, OFFICE_IMPORT_MESSAGES } from './office-import'; // 0139
 import { parseLocalOfficeDocumentInWorker } from '../lib/doc-import';
@@ -256,7 +258,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172
+  fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx,.pdf'; // 0139·0140·0154·0172 · 기둥2 PDF
   fileInput.hidden = true;
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
@@ -295,6 +297,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const theme = getThemeController();
   const themeToggle = createThemeToggle(theme);
   header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn, themeToggle.el);
+  exportPdfBtn.after(createExportSelect(() => textarea.value, (message) => showNotice(message))); // 기둥2
 
   // 0087: 브랜드 키트 패널(842 §3 2번). gate.isPro일 때만 보인다. ENABLE_PRO_UI=false(v0.1)에서는 항상 hidden.
   const brandKitPanel = createBrandKitPanel(
@@ -1029,6 +1032,31 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
       // 0158 MED-1114-1: .docm 등은 importLocalFile 텍스트 경로로 폴스루하지 않는다. 원고·초안 무터치.
       fileInput.value = '';
       showToast('UNSUPPORTED_BROWSER', OFFICE_IMPORT_MESSAGES.REJECTED);
+      return;
+    }
+    if (/\.pdf$/i.test(file.name)) {
+      // 기둥2: PDF는 글만 옮긴다. 실패하면 던지고 원문은 건드리지 않는다.
+      try {
+        statusEl.textContent = OFFICE_IMPORT_MESSAGES.READING;
+        const markdown = await pdfToMarkdown(new Uint8Array(await file.arrayBuffer()));
+        userInteracted = true;
+        fileMeta = undefined;
+        fileLayout = undefined;
+        fileHf = undefined;
+        layoutPanel.refresh();
+        textarea.value = markdown;
+        resetZones();
+        triggerCompile();
+        hfPanel.refresh();
+        const quiet = importReport.show(markdown, { textOnly: true });
+        const done = OFFICE_IMPORT_MESSAGES.DONE(file.name);
+        statusEl.textContent = quiet ? `${done} ${quiet}` : done;
+      } catch (err) {
+        statusEl.textContent = '';
+        showNotice(err instanceof Error ? err.message : '파일을 불러올 수 없습니다.');
+      } finally {
+        fileInput.value = '';
+      }
       return;
     }
     if (isOfficeImportName(file.name)) {

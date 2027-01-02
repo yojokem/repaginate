@@ -138,7 +138,7 @@ describe('0140 .hwp 5.0 import', () => {
   it('open-file accepts .hwp and the worker builds the adapter itself', () => {
     expect(isOfficeImportName('문서.HWP')).toBe(true);
     const app = readFileSync(new URL('../../src/ui/app.ts', import.meta.url), 'utf8');
-    expect(app).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172");
+    expect(app).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx,.pdf'; // 0139·0140·0154·0172 · 기둥2 PDF");
     expect(app).toContain('hwpxAdapter: createHwp5Adapter()');
     const w = readFileSync(new URL('../../src/lib/doc-import/doc-import.worker.ts', import.meta.url), 'utf8');
     expect(w).toContain('hwpxAdapter: createHwp5Adapter(limits)');

@@ -154,6 +154,16 @@ html, body {
   font-size: 13px;
   cursor: pointer;
 }
+.rp-toolbar select.rp-export {
+  min-height: 40px;
+  max-width: 7.5em;
+  border: 1px solid var(--rp-control-border);
+  border-radius: 6px;
+  background: var(--rp-surface);
+  color: var(--rp-text);
+  font: inherit;
+  font-size: 13px;
+}
 .rp-toolbar button[aria-pressed="true"] {
   background: var(--ink);
   border-color: var(--ink);

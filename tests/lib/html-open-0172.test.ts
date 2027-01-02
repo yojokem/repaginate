@@ -69,7 +69,7 @@ describe('0172 .html 파일 열기', () => {
 
   it('app.ts: accept에 .html·.htm, 가져오기 요약도 .html 포함', () => {
     const src = readFileSync('src/ui/app.ts', 'utf8');
-    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx'; // 0139·0140·0154·0172");
+    expect(src).toContain("fileInput.accept = '.rpage,.md,.txt,.html,.htm,.hwpx,.pptx,.hwp,.docx,.pdf'; // 0139·0140·0154·0172 · 기둥2 PDF");
     expect(src).toContain('if (/\\.(md|txt|html?)$/i.test(file.name)) {');
   });
 });
