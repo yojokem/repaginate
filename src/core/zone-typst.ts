@@ -130,6 +130,9 @@ export const BALANCED_COLUMNS_DEF = `#let rpcols(n, body) = layout(size => {
   if h >= cap or i >= 60 { c } else { block(height: h, width: 100%, breakable: false, c) }
 })`;
 
+/** MED-1301-1: 이보다 짧은 글만 단 높이를 맞춘다. 2단 한 쪽을 넘지 않게 잡은 값이다. */
+export const BALANCE_MAX_BYTES = 2500;
+
 export interface DocTypstInput {
   text: string;
   preset: AnyPresetId;
@@ -145,10 +148,20 @@ export function buildDocumentTypst(input: DocTypstInput): string {
   const { text, preset, isPro, layout, hf, columns, zones } = input;
   const whole = markdownToTypst(text); // 64 KiB 상한과 오류 코드는 기존 경로 그대로
   const styled = zones?.zones.some((z) => z.style?.columns !== undefined || z.style?.fontPt !== undefined) ?? false;
-  if (!styled) return `${buildTypstPreamble(preset, isPro, layout, hf, columns)}\n${whole}`;
-
   const resolved = resolvePreset(preset, isPro);
   const docCols = columns ?? (isProPresetId(resolved) ? 1 : PRESET_BASELINE[resolved].columns);
+  if (!styled) {
+    // MED-1301-1: 쪽 단은 높이를 맞추지 않아 짧은 글은 오른쪽 단이 빈다.
+    // 쪽 나눔·각주가 있는 글과 긴 글은 쪽을 넘길 수 있으므로 기존 쪽 단을 그대로 쓴다.
+    const balance =
+      docCols > 1 &&
+      !isProPresetId(resolved) &&
+      new TextEncoder().encode(text).length <= BALANCE_MAX_BYTES &&
+      !/#pagebreak\(|#footnote\[/.test(whole);
+    if (!balance) return `${buildTypstPreamble(preset, isPro, layout, hf, columns)}\n${whole}`;
+    return `${buildTypstPreamble(preset, isPro, layout, hf, 1)}\n${BALANCED_COLUMNS_DEF}\n#rpcols(${docCols})[\n${whole}\n]`;
+  }
+
   const body = splitByZones(text, zones).map((seg) => {
     const n = seg.style?.columns ?? docCols;
     const font = seg.style?.fontPt !== undefined ? `#set text(size: ${seg.style.fontPt}pt)\n` : '';

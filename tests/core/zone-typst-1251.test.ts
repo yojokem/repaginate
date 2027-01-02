@@ -12,23 +12,47 @@ const over = (text: string, part: string, style: ZoneStyle): DocZones => {
 const make = (text: string, o: Partial<Parameters<typeof buildDocumentTypst>[0]> = {}) => buildDocumentTypst({ text, preset: 'report', isPro: true, ...o });
 
 describe('1251 배선 B: 단 수 조판', () => {
+  // MED-1301-1: 짧은 다단 글은 단 높이를 맞추므로, 기존 경로 비교는 긴 글로 한다.
+  const LONG = `# 가\n\n${'나다라마바사 '.repeat(200)}`;
+
   it('1. 설정이 없으면 기존 결과와 글자까지 같다(6종)', () => {
     for (const preset of ['2col', 'outline', 'report', 'academic', 'book', 'handout'] as const) {
-      const text = '# 가\n\n나';
+      const text = preset === '2col' ? LONG : '# 가\n\n나';
       expect(make(text, { preset })).toBe(`${buildTypstPreamble(preset, true)}\n${markdownToTypst(text)}`);
       expect(make(text, { preset, zones: parseZones({ version: 1, zones: [{ id: 'z', kind: 'block', range: { start: 0, end: 2 } }] }, text.length) })).toBe(make(text, { preset }));
     }
   });
 
-  it('2. 문서 단 수 1~4는 쪽 단 수로 들어간다', () => {
+  it('2. 긴 글의 문서 단 수 2~4는 쪽 단 수로 들어간다', () => {
     for (const n of [2, 3, 4] as const) {
       for (const preset of ['2col', 'outline', 'report', 'academic', 'book', 'handout'] as const) {
-        const out = make('글', { preset, columns: n });
+        const out = make(LONG, { preset, columns: n });
         expect(out.match(/, columns: (\d)/)?.[1]).toBe(String(n));
         expect(out).toContain('#set columns(gutter: 7mm)');
       }
     }
     expect(make('글', { preset: '2col', columns: 1 })).not.toContain('columns:');
+    expect(make('글', { preset: '2col', columns: 1 })).not.toContain('rpcols');
+  });
+
+  it('2b. MED-1301-1: 짧은 다단 글은 단 높이 맞춤으로 감싼다', () => {
+    const out = make('# 가\n\n나', { preset: '2col', isPro: false });
+    expect(out).toContain(BALANCED_COLUMNS_DEF);
+    expect(out).toContain('#rpcols(2)[\n');
+    expect(out).not.toContain(', columns: ');
+  });
+
+  it('2c. 쪽 나눔·각주가 있으면 짧아도 쪽 단을 그대로 쓴다', () => {
+    for (const text of ['하나\n\n\\newpage\n\n둘', '글^[각주]']) {
+      const out = make(text, { preset: '2col', isPro: false });
+      expect(out).not.toContain('rpcols');
+      expect(out).toContain(', columns: 2');
+    }
+  });
+
+  it('2d. LOW-1309-1: Pro 판형은 짧아도 출력이 그대로다', () => {
+    const text = '# 가\n\n나';
+    expect(make(text, { preset: 'academic', columns: 2 })).not.toContain('rpcols');
   });
 
   it('3. 구역 단 수 2~4는 그 구역만 감싸고, 쪽 단 수는 1로 둔다', () => {
