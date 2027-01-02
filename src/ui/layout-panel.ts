@@ -37,9 +37,10 @@ export function sameLayout(a: LayoutPrefs | undefined, b: LayoutPrefs | undefine
   return a.marginMm === b.marginMm && a.fontPt === b.fontPt;
 }
 
-function makeSelect(label: string, values: readonly number[], unit: string): HTMLSelectElement {
+function makeSelect(label: string, values: readonly number[], unit: string, id: string): HTMLSelectElement {
   const sel = document.createElement('select');
   sel.setAttribute('aria-label', label);
+  sel.id = id;
   const base = document.createElement('option');
   base.value = BASE;
   base.textContent = '기본';
@@ -58,11 +59,13 @@ export function createLayoutPanel(deps: LayoutPanelDeps): LayoutPanel {
   el.className = 'rp-layout';
   const summary = document.createElement('summary');
   summary.textContent = '여백 · 글자';
-  const marginSel = makeSelect('여백', VALID_MARGIN_MM, 'mm');
-  const fontSel = makeSelect('글자 크기', VALID_FONT_PT, 'pt');
-  const marginLabel = document.createElement('span');
+  const marginSel = makeSelect('여백', VALID_MARGIN_MM, 'mm', 'rp-layout-margin');
+  const fontSel = makeSelect('글자 크기', VALID_FONT_PT, 'pt', 'rp-layout-font');
+  const marginLabel = document.createElement('label');
+  marginLabel.setAttribute('for', 'rp-layout-margin');
   marginLabel.textContent = '여백';
-  const fontLabel = document.createElement('span');
+  const fontLabel = document.createElement('label');
+  fontLabel.setAttribute('for', 'rp-layout-font');
   fontLabel.textContent = '글자';
   const row = document.createElement('div');
   row.className = 'rp-layout-row';
