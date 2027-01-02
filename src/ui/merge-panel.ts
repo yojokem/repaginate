@@ -1,6 +1,6 @@
 // 0138 (1031 FEATURE-SPRINT Track1 · 1034 §5-1 ①): 여러 원고 합치기(842 §3 화이트리스트 4번 배치·병합) UI 실배선.
 // - 게이트 신설 0: app.ts의 gate.isPro를 getIsPro로 받는다. ENABLE_PRO_UI=false(v0.1) 동안 패널은 hidden.
-// - 파일 고르기(.md/.txt 여러 개) -> 순서 정하기(위로·아래로·빼기) -> 장 순서·합계 바이트 미리보기 -> 1권 .rpage 내려받기.
+// - 파일 고르기(.md/.txt 여러 개) -> 순서 정하기(위로·아래로·빼기·0164 이름순 정렬) -> 장 순서·합계 바이트 미리보기 -> 1권 .rpage 내려받기.
 // - 편집기 본문·Zone·검토 목록은 건드리지 않는다(내려받기만). .rpage 스키마 0 · 의존성 0 · 네트워크 0 · 글자는 textContent만.
 import { MAX_INPUT_BYTES } from '../core/transpile';
 import {
@@ -30,6 +30,8 @@ export const MERGE_MESSAGES = {
   DONE: (n: number) => `${n}개 장을 1권 .rpage로 내려받았어요.`,
   READ_FAIL: '파일을 읽지 못했어요. 다시 골라 주세요.',
   EMPTY_LIST: '합칠 원고를 골라 주세요.',
+  SORTED: '파일 이름순(1, 2, 10 순)으로 다시 줄 세웠어요.',
+  ALREADY_SORTED: '이미 파일 이름순이에요.',
   TOO_BIG: (n: number) => `${n}개 파일이 너무 커서(${MAX_INPUT_BYTES.toLocaleString('en-US')} B 초과) 읽지 않고 건너뛰었어요. 나눠서 올려 주세요.`,
 } as const;
 
@@ -106,6 +108,13 @@ export function createMergeController(deps: MergeDeps) {
     /** 0156: 1권 맨 앞에 목차 쪽을 넣을지. */
     setToc(on: boolean): void {
       toc = on;
+    },
+    /** 0164: 손으로 바꾼 순서를 파일 이름순(숫자는 크기대로)으로 한 번에 되돌린다. 같은 순서면 그대로 둔다. */
+    sortByName(): string {
+      const next = items.slice().sort(compareMergeNames);
+      if (next.every((d, k) => d === items[k])) return MERGE_MESSAGES.ALREADY_SORTED;
+      items = next;
+      return MERGE_MESSAGES.SORTED;
     },
     up: (i: number) => move(i, -1),
     down: (i: number) => move(i, 1),
@@ -186,6 +195,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
   tocBox.type = 'checkbox';
   tocBox.checked = false;
   tocLabel.append(tocBox, document.createTextNode(' 맨 앞에 목차 쪽 넣기'));
+  const sortBtn = btn('이름순 정렬', '파일 이름순으로 다시 정렬'); // 0164
   const clearBtn = btn('모두 빼기');
   const exportBtn = btn('1권 .rpage 내려받기');
   const live = document.createElement('span');
@@ -194,7 +204,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
   live.setAttribute('aria-live', 'polite');
   const body = document.createElement('div');
   body.className = 'rp-brand-kit-body';
-  body.append(addBtn, fileInput, list, tocLabel, preview, clearBtn, exportBtn, live);
+  body.append(addBtn, fileInput, list, tocLabel, preview, sortBtn, clearBtn, exportBtn, live);
   el.append(summary, body);
 
   const report = (msg: string) => {
@@ -231,6 +241,7 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
         : p.message ??
           `${p.toc.length ? '목차 쪽 + ' : ''}장 순서: ${p.chapters.join(' · ')} · 합계 ${p.bytes.toLocaleString('en-US')} / ${MAX_INPUT_BYTES.toLocaleString('en-US')} B`;
     tocLabel.hidden = items.length === 0;
+    sortBtn.disabled = items.length < 2;
     clearBtn.disabled = items.length === 0;
     exportBtn.disabled = items.length === 0 || p.message !== null;
   }
@@ -250,6 +261,10 @@ export function createMergePanel(deps: MergeDeps, onStatus: (msg: string) => voi
   });
   tocBox.addEventListener('change', () => {
     ctl.setToc(tocBox.checked);
+    refresh();
+  });
+  sortBtn.addEventListener('click', () => {
+    report(ctl.sortByName());
     refresh();
   });
   clearBtn.addEventListener('click', () => {
