@@ -28,12 +28,12 @@ export const EDITORIAL_TOKENS = Object.freeze({
 export const LANDING_COPY_V1_1 = Object.freeze({
   ko: Object.freeze({
     pageTitle: 'Repaginate · 붙여 넣은 글을 A4 2단 PDF로',
-    heroTitle: '붙여 넣은 글이 인쇄할 수 있는 A4 문서가 됩니다',
+    heroTitle: '붙여 넣은 글이 인쇄할 수 있는 A4\u00A0문서가 됩니다',
     heroBody:
       '붙여 넣은 원고를 인쇄할 수 있는 문서로 다시 짜는 편집기입니다. 노션이나 메모 앱에서 복사한 내용을 붙여 넣으면 2단 요약, 개조식, 보고서 형식의 PDF로 다시 짜 줍니다. 설치도 로그인도 없고, 원문은 브라우저 안에서 처리합니다.',
     cta: '무료로 바로 조판하기',
     ctaNote: '가입 없이, 붙여넣으면 쪽 나눔부터 바로 볼 수 있어요.',
-    trustLine: '로그인 없이 씁니다. 원문은 서버로 보내지 않습니다.',
+    trustLine: '원문은 브라우저 안에서만 처리하고 서버로 보내지 않습니다.',
     howTitle: '작동 방식',
     howBody:
       '글을 붙여 넣으면 제목과 목록 구조를 읽어 형식에 맞게 나누고, 미리보기에서 확인한 뒤 PDF로 저장합니다.',

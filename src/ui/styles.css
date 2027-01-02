@@ -323,6 +323,8 @@ html, body {
   font-size: 17px;
   line-height: 1.75;
   letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .rp-landing-nav {
@@ -367,10 +369,10 @@ html, body {
 }
 .rp-landing-hero h1 {
   margin: 0 0 20px;
-  font-family: 'AppleMyungjo', 'Noto Serif KR', 'Source Han Serif K', 'Batang', Georgia, serif;
-  font-size: clamp(32px, 5vw, 46px);
+  font-size: clamp(30px, 5vw, 44px);
   font-weight: 700;
-  line-height: 1.28;
+  line-height: 1.3;
+  text-wrap: balance;
   letter-spacing: -0.02em;
   color: var(--ink);
 }
@@ -413,7 +415,6 @@ html, body {
 }
 .rp-landing-section h2 {
   margin: 0 0 14px;
-  font-family: 'AppleMyungjo', 'Noto Serif KR', 'Source Han Serif K', 'Batang', Georgia, serif;
   font-size: 23px;
   font-weight: 700;
   line-height: 1.4;
