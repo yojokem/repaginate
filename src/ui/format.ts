@@ -151,5 +151,6 @@ export const SHORTCUT_ROWS: Array<[string, string]> = [
   ['Ctrl/⌘ + S', 'PDF 저장'],
   ['Ctrl/⌘ + Enter', '바로 다시 조판'],
   ['Alt + 1 / 2 / 3', '조판 프리셋 전환'],
+  ['Alt + ↑ / ↓', '줄 위아래로 옮기기'],
   ['Esc', '알림·도움말 닫기'],
 ];

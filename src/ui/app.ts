@@ -1,4 +1,5 @@
 import { ERROR_CATALOG, type ErrorCode } from '../lib/errors';
+import { lineMoveEdit, lineMoveFromKey } from './line-move';
 import { FORMAT_META, FORMAT_ORDER, SHORTCUT_ROWS, formatEdit, formatFromKey, type FormatEdit, type FormatKind } from './format';
 import { markdownToTypst, MAX_INPUT_BYTES } from '../core/transpile';
 import { normalizePaste } from '../normalizePaste';
@@ -1140,9 +1141,14 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const onKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
     const fmt = e.target === textarea ? formatFromKey(e) : null; // 0037: 편집 영역 안에서만 B·I
+    const mv = e.target === textarea ? lineMoveFromKey(e) : null; // 0163: 편집 영역 안에서만 Alt+↑/↓
     if (fmt) {
       e.preventDefault();
       runFormat(fmt);
+    } else if (mv) {
+      e.preventDefault();
+      const ed = textarea.disabled ? null : lineMoveEdit(mv, textarea.value, textarea.selectionStart ?? 0, textarea.selectionEnd ?? 0);
+      if (ed) applyEdit(ed);
     } else if (mod && !e.altKey && e.key.toLowerCase() === 'f' && (e.target === textarea || findPanel.el.contains(e.target as Node))) {
       e.preventDefault(); // 0142: 편집 영역·찾기 패널 안에서만 가로챈다(그 밖은 브라우저 찾기 그대로)
       findPanel.open();
