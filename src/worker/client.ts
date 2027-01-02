@@ -1,7 +1,10 @@
 // Web Worker 8초 워치독 · 제로카피 · 30회 자동 리사이클 클라이언트 (#298)
 // #238(Transferable 제로카피 · 8,000 ms 워치독), #262(.wasm.bin 로더), #267(에러 6종),
 // #294(30회 컴파일 후 Worker 재기동 플랜 B)를 단일 클라이언트로 통합.
+import { needsCjk } from '../lib/cjk-fonts';
+
 export const WATCHDOG_MS = 8_000; // 85-클로드B 통일 워치독 기준
+export const CJK_WATCHDOG_MS = 30_000; // 처음 한 번 글꼴(약 3 MB)을 받는 시간
 export const MAX_COMPILES_BEFORE_RECYCLE = 30; // #294 메모리 누적 방지
 
 export interface CompileResult {
@@ -90,7 +93,7 @@ export class TypstWorkerClient {
         cleanup();
         if (this.worker === worker) this.reset(); // 행(hang) 워커 즉시 강제 종료 후 자동 재생성 준비
         reject(new Error('COMPILE_TIMEOUT'));
-      }, WATCHDOG_MS);
+      }, needsCjk(typstSource) ? CJK_WATCHDOG_MS : WATCHDOG_MS);
 
       this.pendingCancels.add(cancelOnReset);
       worker.addEventListener('message', onMessage);

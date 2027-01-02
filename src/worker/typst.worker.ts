@@ -9,6 +9,7 @@
 //   ③ 형식 지정은 문자열 'pdf'가 아니라 CompileFormatEnum.pdf (@myriaddreamin/typst.ts/compiler).
 import { createTypstCompiler, loadFonts, type TypstCompiler } from '@myriaddreamin/typst.ts';
 import { CompileFormatEnum } from '@myriaddreamin/typst.ts/compiler';
+import { CJK_FONTS, fetchVerifiedFont, needsCjk } from '../lib/cjk-fonts';
 
 const WASM_BIN_URL = '/assets/typst-compiler-0.7.0.wasm.bin'; // #260·#262 서빙 경로(정적 배포물, 리포에는 아직 미생성)
 // 101-피클 §3-4 확정 경로: public/fonts/ → 서빙 URL /fonts/ (scripts/fonts/* 실제 파일명과 일치)
@@ -19,6 +20,7 @@ const REQUIRED_FONTS = [
 const OPTIONAL_FONTS = ['/fonts/RepaginateMono-Regular.ttf'] as const; // #261 서브셋 미생성 상태 — 404 시 폴백
 
 let compilerPromise: Promise<TypstCompiler> | null = null;
+let compilerHasCjk = false; // 글꼴은 초기화 때만 넣을 수 있어, 처음 필요해지면 컴파일러를 한 번 다시 만든다
 
 async function fetchWasmBytes(): Promise<ArrayBuffer> {
   // 104-클로드B N8: 헤더 비의존 매직 바이트 판별 — Edge/브라우저 캐시로 content-encoding 헤더와
@@ -50,15 +52,19 @@ async function fetchFontBytes(url: string, required: boolean): Promise<Uint8Arra
   return new Uint8Array(await res.arrayBuffer());
 }
 
-async function getCompiler(): Promise<TypstCompiler> {
+async function getCompiler(withCjk: boolean): Promise<TypstCompiler> {
+  if (withCjk && !compilerHasCjk) compilerPromise = null;
   if (!compilerPromise) {
+    compilerHasCjk = withCjk;
     compilerPromise = (async () => {
-      const [wasmBytes, reqFonts, optFonts] = await Promise.all([
+      const [wasmBytes, reqFonts, optFonts, cjkFonts] = await Promise.all([
         fetchWasmBytes(),
         Promise.all(REQUIRED_FONTS.map((u) => fetchFontBytes(u, true))),
         Promise.all(OPTIONAL_FONTS.map((u) => fetchFontBytes(u, false))),
+        Promise.all(withCjk ? CJK_FONTS.map((f) => fetchVerifiedFont(f)) : []),
       ]);
-      const fontBuffers = [...reqFonts, ...optFonts].filter((b): b is Uint8Array => b !== null);
+      if (cjkFonts.some((b) => b === null)) compilerHasCjk = false; // 못 받았으면 다음 요청에서 다시 시도
+      const fontBuffers = [...reqFonts, ...optFonts, ...cjkFonts].filter((b): b is Uint8Array => b !== null);
       const compiler = createTypstCompiler();
       await compiler.init({
         getModule: () => WebAssembly.compile(wasmBytes),
@@ -66,6 +72,7 @@ async function getCompiler(): Promise<TypstCompiler> {
       });
       return compiler;
     })().catch((err) => {
+      compilerHasCjk = false;
       compilerPromise = null; // 실패 시 다음 요청에서 재시도 가능
       throw err;
     });
@@ -81,7 +88,7 @@ self.addEventListener('message', async (ev: MessageEvent) => {
   const { jobId, typstSource } = msg;
   const started = performance.now();
   try {
-    const compiler = await getCompiler();
+    const compiler = await getCompiler(needsCjk(typstSource));
     compiler.addSource('/main.typ', typstSource);
     const compiled = await compiler.compile({
       mainFilePath: '/main.typ',
