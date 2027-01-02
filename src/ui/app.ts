@@ -28,6 +28,7 @@ import {
 } from '../lib/mobile-env';
 import { extractClipboardMarkdown, insertTextAtSelection } from '../lib/paste-html';
 import { createMobileTabs } from './mobile-tabs';
+import { createMobileMore } from './mobile-more';
 import { createProModal, POLAR_PRO_CHECKOUT_URL, resolveFeatureGate } from './pro-modal';
 import { createAppBetaBadge, createBetaProGateNote } from './beta-notice';
 import { createBrandKitPanel } from './brand-kit-panel';
@@ -330,6 +331,7 @@ export async function mountRepaginateApp(root: HTMLElement): Promise<() => void>
   const themeToggle = createThemeToggle(theme);
   header.append(brand, presetGroup, sampleGroup, openBtn, fileInput, saveRpageBtn, exportPdfBtn, inAppExternalBtn, themeToggle.el);
   brand.after(...createAppBetaBadge()); // 0180
+  header.appendChild(createMobileMore(document, header)); // 1286 모바일 ⋯
   exportPdfBtn.after(createExportSelect(() => textarea.value, (message) => showNotice(message))); // 기둥2
 
   // 0087: 브랜드 키트 패널(842 §3 2번). gate.isPro일 때만 보인다. ENABLE_PRO_UI=false(v0.1)에서는 항상 hidden.

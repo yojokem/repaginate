@@ -639,6 +639,18 @@ html, body {
   .rp-shell[data-rp-tab="zones"] .rp-editor-col > :not(.rp-zones) { display: none; }
 }
 
+/* 1286: 모바일 머리줄 1줄(로고 · PDF 저장 · ⋯). 641px 이상 불변 */
+.rp-toolbar button.rp-more { display: none; }
+@media (max-width: 640px) {
+  .rp-shell .rp-toolbar button.rp-more { display: inline-block; order: 2; min-width: 44px; min-height: 44px; }
+  .rp-shell .rp-toolbar button.rp-primary { order: 1; margin-left: auto; min-height: 44px; }
+  .rp-shell .rp-toolbar:not([data-more="open"]) > :not(.rp-brand-link):not(.rp-primary):not(.rp-more) { display: none; }
+  .rp-shell .rp-toolbar { overflow-x: visible; }
+  .rp-shell .rp-toolbar[data-more="open"] { flex-wrap: wrap; height: auto; max-height: 60dvh; overflow-y: auto; }
+  .rp-shell .rp-toolbar[data-more="open"] > :not(.rp-brand-link):not(.rp-primary):not(.rp-more) { order: 3; flex-wrap: wrap; max-width: 100%; }
+  .rp-shell .rp-toolbar[data-more="open"] button { min-height: 44px; }
+}
+
 /* 0013c 연결: 목차 패널 · Rescue Badge (팔레트 변수만 사용) */
 .rp-preview { position: relative; }
 .rp-outline {

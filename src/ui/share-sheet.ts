@@ -59,11 +59,10 @@ export function createShareSheet(doc: Document, locale: Locale, adapter: ShareSh
 
   const status = make('p', 'rp-share-status');
   status.setAttribute('role', 'status');
-  // 실패 문구 키가 아직 없어(Muse 요청) 서버 오류는 '—'로만 표시하고 성공으로 보이지 않게 한다.
   const run = (job: () => Promise<void>) => {
     status.textContent = '';
     job().catch(() => {
-      status.textContent = '—';
+      status.textContent = t('share.error.server'); // 1303-Muse: 원인을 단정하지 않는 문구
     });
   };
 
