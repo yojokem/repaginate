@@ -6,10 +6,10 @@ const make = (): N => {
   const n: N = { attrs: {}, on: {}, setAttribute: (k: string, v: string) => { n.attrs[k] = v; }, addEventListener: (k: string, f: (e: unknown) => void) => { n.on[k] = f; }, focus: () => {} };
   return n;
 };
-const hit = (inDetails: boolean, button: N = {}) => ({ target: { closest: () => Object.assign(button, { closest: () => (inDetails ? {} : null) }) } });
+const hit = (inDetails: boolean, button: N = {}) => ({ target: { closest: () => Object.assign(button, { closest: (sel: string) => (inDetails && sel.includes('[data-disclosure]') ? {} : null) }) } });
 
 describe('1286 모바일 ⋯ 더보기', () => {
-  it('누르면 펼치고, 동작 버튼·Esc로 접고, details 안 버튼은 유지한다', () => {
+  it('누르면 펼치고, 동작 버튼·Esc로 접고, 펼침 패널 안 버튼은 유지한다', () => {
     const header = make();
     const btn = createMobileMore({ createElement: make } as unknown as Document, header) as unknown as N;
     expect(header.attrs['data-more']).toBe('closed');

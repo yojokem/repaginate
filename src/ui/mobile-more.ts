@@ -16,10 +16,10 @@ export function createMobileMore(doc: Document, header: HTMLElement): HTMLButton
     set((open = false));
     btn.focus();
   });
-  // 펼친 목록에서 동작 버튼을 누르면 접는다. 선택칸과 펼침 패널(details) 안은 그대로 둔다.
+  // 펼친 목록에서 동작 버튼을 누르면 접는다. 선택칸과 펼침 패널 안은 그대로 둔다.
   header.addEventListener('click', (ev) => {
     const hit = (ev.target as Element | null)?.closest?.('button');
-    if (open && hit && hit !== btn && !hit.closest('details')) set((open = false));
+    if (open && hit && hit !== btn && !hit.closest('details, [data-disclosure]')) set((open = false));
   });
   set(false);
   return btn;
