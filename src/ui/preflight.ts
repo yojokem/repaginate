@@ -104,10 +104,22 @@ export function runPreflight(text: string): PreflightIssue[] {
 
   for (let i = 0; i < lines.length; i++) {
     const { start, text: t } = lines[i];
-    const isFence = t.startsWith('```') || t.startsWith('~~~');
-    if (isFence) {
-      if (!fence) fenceMarker = t.slice(0, 3);
-      fence = !fence;
+    // 0159: 여는 줄의 표시 길이(``` 3개 이상 또는 ~~~ 3개 이상)를 그대로 기억하고,
+    // 같은 문자로 그 길이 이상이며 뒤에 공백만 있는 줄에서만 닫는다(CommonMark, LOW-1117-1).
+    const fm = /^(`{3,}|~{3,})/.exec(t);
+    let isFence = false;
+    if (fm && !fence) {
+      fenceMarker = fm[1];
+      fence = true;
+      isFence = true;
+    } else if (
+      fm &&
+      fm[1][0] === fenceMarker[0] &&
+      fm[1].length >= fenceMarker.length &&
+      t.slice(fm[1].length).trim() === ''
+    ) {
+      fence = false;
+      isFence = true;
     }
     const blank = t.trim() === '';
     if (blank && !fence) {
